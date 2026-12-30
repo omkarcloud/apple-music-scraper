@@ -1,3 +1,4 @@
+import tracker_routes
 from tracker_routes import _chart_match_key, _tracked_matches_for_song
 from tracker_store import _diff_payload
 
@@ -79,3 +80,25 @@ def test_artist_snapshot_reports_new_and_reordered_top_songs():
         {"name": "Second", "from": 2, "to": 1},
         {"name": "First", "from": 1, "to": 2},
     ]
+
+
+def test_shared_live_filter_batch_returns_matched_items_as_a_list(monkeypatch):
+    item = {
+        "id": "shared-song",
+        "kind": "song",
+        "catalog_id": "song-id",
+        "name": "Example Song",
+        "artist_name": "Example Artist",
+    }
+    region = ("United States", "us", {})
+    monkeypatch.setattr(tracker_routes.charts, "_top_100_entries", lambda: [region])
+    monkeypatch.setattr(
+        tracker_routes,
+        "_fetch_region_chart",
+        lambda _: ("United States", "us", [{"id": "song-id", "name": "Example Song", "artist_name": "Example Artist", "rank": 1}]),
+    )
+
+    result, error = tracker_routes._scan_shared_batch([item], 0, 10)
+
+    assert error is None
+    assert result["matches"][0]["matched_items"] == [item]

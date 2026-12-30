@@ -317,3 +317,73 @@ def history(user_id, item_id, limit):
 
 def delete_item(user_id, item_id):
     return _run(_delete_item(user_id, item_id))
+
+
+async def _list_shared_items():
+    pool = await _get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT i.id::text AS id, i.kind, i.catalog_id, i.name, i.artist_name,
+               i.artwork_url, i.storefront, i.created_at, i.updated_at,
+               latest.captured_at, latest.payload::text AS payload_json
+        FROM public.music_tracker_shared_items AS i
+        LEFT JOIN LATERAL (
+            SELECT s.captured_at, s.payload
+            FROM public.music_tracker_shared_snapshots AS s
+            WHERE s.entity_id = i.id
+            ORDER BY s.captured_at DESC, s.id DESC
+            LIMIT 1
+        ) AS latest ON true
+        ORDER BY i.updated_at DESC, i.id
+        LIMIT 100
+        """
+    )
+    return [
+        {
+            "id": row["id"],
+            "kind": row["kind"],
+            "catalog_id": row["catalog_id"],
+            "name": row["name"],
+            "artist_name": row["artist_name"],
+            "artwork_url": row["artwork_url"],
+            "storefront": row["storefront"],
+            "created_at": row["created_at"].isoformat(),
+            "updated_at": row["updated_at"].isoformat(),
+            "latest_captured_at": row["captured_at"].isoformat() if row["captured_at"] else None,
+            "latest": _decode_json(row["payload_json"]) if row["payload_json"] else None,
+        }
+        for row in rows
+    ]
+
+
+async def _shared_history(item_id, limit):
+    pool = await _get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT id, captured_at, payload::text AS payload_json,
+               notable_changes::text AS changes_json
+        FROM public.music_tracker_shared_snapshots
+        WHERE entity_id = $1
+        ORDER BY captured_at DESC, id DESC
+        LIMIT $2
+        """,
+        item_id,
+        limit,
+    )
+    return [
+        {
+            "id": row["id"],
+            "captured_at": row["captured_at"].isoformat(),
+            "payload": _decode_json(row["payload_json"]),
+            "notable_changes": _decode_json(row["changes_json"]),
+        }
+        for row in rows
+    ]
+
+
+def list_shared_items():
+    return _run(_list_shared_items())
+
+
+def shared_history(item_id, limit):
+    return _run(_shared_history(item_id, limit))
