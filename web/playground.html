@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0c0e" />
+    <meta name="description" content="Explore the Apple Music Scraper API with a live, local request playground." />
+    <title>Apple Music Scraper · API Playground</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #0c0c0e;
+        --panel: #151518;
+        --line: #33333a;
+        --ink: #f5f5f7;
+        --muted: #a5a5ae;
+        --accent: #fa243c;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--page);
+        color: var(--ink);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--page); color: var(--ink); }
+      button, input, select { font: inherit; }
+      button, select { cursor: pointer; }
+      a { color: inherit; }
+      .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+      .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-size: 14px; font-weight: 680; letter-spacing: -0.02em; }
+      .brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: var(--accent); color: var(--ink); font-size: 16px; }
+      .toplinks { display: flex; align-items: center; gap: 22px; color: var(--muted); font-size: 13px; }
+      .toplinks a { text-decoration: none; }
+      .toplinks a:hover { color: var(--ink); }
+      .api-state { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: 12px; }
+      .state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+      main { padding: 70px 0 80px; }
+      .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 18px; color: var(--accent); font: 650 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .11em; text-transform: uppercase; }
+      .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--accent); }
+      h1 { max-width: 700px; margin: 0; font-size: clamp(42px, 7vw, 76px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
+      .intro { max-width: 600px; margin: 22px 0 0; color: var(--muted); font-size: 16px; line-height: 1.6; }
+      .workspace { display: grid; grid-template-columns: minmax(280px, .82fr) minmax(0, 1.18fr); gap: 16px; margin-top: 42px; align-items: stretch; }
+      .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 18px; border-bottom: 1px solid var(--line); }
+      .panel-title { margin: 0; font-size: 13px; font-weight: 650; letter-spacing: -.01em; }
+      .panel-kicker { color: var(--muted); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .request-form { display: flex; flex-direction: column; gap: 20px; padding: 20px 18px 18px; }
+      .field { display: flex; flex-direction: column; gap: 8px; }
+      .field-label { color: var(--muted); font-size: 12px; font-weight: 570; }
+      input, select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; outline: none; background: var(--page); color: var(--ink); font-size: 13px; }
+      input::placeholder { color: var(--muted); opacity: .8; }
+      input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+      .hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .quick-picks { display: flex; flex-wrap: wrap; gap: 7px; margin-top: -7px; }
+      .quick-pick { min-height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 11px; }
+      .quick-pick:hover { border-color: var(--accent); color: var(--ink); }
+      .run-button { display: inline-flex; justify-content: center; align-items: center; gap: 9px; width: 100%; min-height: 45px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 680; transition: filter .15s ease, transform .15s ease; }
+      .run-button:hover { filter: brightness(1.08); }
+      .run-button:active { transform: translateY(1px); }
+      .run-button:disabled { cursor: wait; opacity: .7; }
+      .result-head { gap: 12px; }
+      .response-tools { display: flex; align-items: center; gap: 12px; }
+      .response-status { color: var(--muted); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .copy-button { padding: 6px 9px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; }
+      .copy-button:hover { color: var(--ink); border-color: var(--muted); }
+      .request-line { display: flex; gap: 8px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); }
+      .method { flex: none; color: var(--accent); font: 700 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .request-url { min-width: 0; overflow: hidden; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-overflow: ellipsis; white-space: nowrap; }
+      .json-output { min-height: 390px; max-height: 560px; margin: 0; overflow: auto; padding: 18px; color: var(--ink); font: 12px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; tab-size: 2; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .json-output.is-empty { color: var(--muted); }
+      .footer-note { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .footer-note code { color: var(--ink); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      @media (max-width: 760px) {
+        .shell { width: min(100% - 28px, 560px); }
+        .topbar { min-height: 66px; }
+        .toplinks { gap: 12px; }
+        .toplinks a { display: none; }
+        main { padding-top: 52px; }
+        .workspace { grid-template-columns: 1fr; margin-top: 30px; }
+        .json-output { min-height: 280px; }
+        .footer-note { align-items: flex-start; flex-direction: column; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Apple Music Scraper home">
+          <span class="brand-mark" aria-hidden="true">♪</span>
+          <span>Apple Music Scraper</span>
+        </a>
+        <nav class="toplinks" aria-label="Main navigation">
+          <a href="https://github.com/915fss-cell/apple-music-scraper" target="_blank" rel="noreferrer">GitHub</a>
+          <span class="api-state" id="apiState" role="status"><span class="state-dot" aria-hidden="true"></span><span id="apiStateText">Checking API</span></span>
+        </nav>
+      </header>
+
+      <main>
+        <p class="eyebrow">Local API workspace</p>
+        <h1>Explore the catalog.</h1>
+        <p class="intro">Try a request against your local Apple Music Scraper, then inspect the exact JSON response. No API key or database required.</p>
+
+        <section class="workspace" aria-label="API request playground">
+          <div class="panel">
+            <div class="panel-head">
+              <h2 class="panel-title">Build a request</h2>
+              <span class="panel-kicker">GET</span>
+            </div>
+            <form class="request-form" id="requestForm">
+              <div class="field">
+                <label class="field-label" for="endpoint">Endpoint</label>
+                <select id="endpoint" name="endpoint">
+                  <option value="/search/songs" data-param="query" data-label="Search query" data-placeholder="Try a song title or artist" data-locale="country">Search songs</option>
+                  <option value="/search/albums" data-param="query" data-label="Search query" data-placeholder="Try an album or artist" data-locale="country">Search albums</option>
+                  <option value="/search/artists" data-param="query" data-label="Search query" data-placeholder="Try an artist name" data-locale="country">Search artists</option>
+                  <option value="/search/playlists" data-param="query" data-label="Search query" data-placeholder="Try a mood or activity" data-locale="country">Search playlists</option>
+                  <option value="/search/all" data-param="query" data-label="Search query" data-placeholder="Search the full catalog" data-locale="country">Search everything</option>
+                  <option value="/search/auto-complete" data-param="query" data-label="Search query" data-placeholder="Start typing an artist or song" data-locale="country">Autocomplete</option>
+                  <option value="/songs/details" data-param="song" data-label="Song ID, ISRC, or Apple Music link" data-placeholder="1649434293" data-locale="country">Song details</option>
+                  <option value="/charts/daily-top-100" data-param="region" data-label="Country or region code" data-placeholder="us">Daily Top 100</option>
+                  <option value="/browse/new-releases" data-param="country" data-label="Country code" data-placeholder="us">New releases</option>
+                  <option value="/countries" data-param="lang" data-label="Language code" data-placeholder="en-US">Available countries</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label" id="queryLabel" for="query">Search query</label>
+                <input id="query" name="query" type="text" maxlength="500" placeholder="Try a song title or artist" autocomplete="off" required />
+                <p class="hint" id="queryHint">The scraper sends this request to Apple Music and returns the response as JSON.</p>
+              </div>
+              <div class="field" id="countryField">
+                <label class="field-label" for="country">Storefront</label>
+                <select id="country" name="country">
+                  <option value="us">United States · us</option>
+                  <option value="gb">United Kingdom · gb</option>
+                  <option value="ca">Canada · ca</option>
+                  <option value="au">Australia · au</option>
+                  <option value="jp">Japan · jp</option>
+                </select>
+              </div>
+              <div class="quick-picks" aria-label="Example searches">
+                <button class="quick-pick" type="button" data-query="Taylor Swift">Taylor Swift</button>
+                <button class="quick-pick" type="button" data-query="Anti-Hero">Anti-Hero</button>
+                <button class="quick-pick" type="button" data-query="Midnights">Midnights</button>
+              </div>
+              <button class="run-button" id="runButton" type="submit"><span aria-hidden="true">↗</span><span>Send request</span></button>
+            </form>
+          </div>
+
+          <section class="panel" aria-labelledby="responseTitle">
+            <div class="panel-head result-head">
+              <h2 class="panel-title" id="responseTitle">Response</h2>
+              <div class="response-tools">
+                <span class="response-status" id="responseStatus" role="status" aria-live="polite">Ready</span>
+                <button class="copy-button" id="copyResponse" type="button" disabled>Copy JSON</button>
+              </div>
+            </div>
+            <div class="request-line" aria-label="Request URL">
+              <span class="method">GET</span>
+              <code class="request-url" id="requestUrl">Choose an endpoint to get started</code>
+              <button class="copy-button" id="copyUrl" type="button" disabled aria-label="Copy request URL">Copy</button>
+            </div>
+            <pre class="json-output is-empty" id="responseBody" tabindex="0" aria-label="JSON response" aria-live="polite">Your response will appear here.</pre>
+          </section>
+        </section>
+
+        <div class="footer-note">
+          <span>Requests run through your local API service.</span>
+          <span>Base URL <code id="baseUrl">/</code></span>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const form = document.querySelector("#requestForm");
+      const endpointSelect = document.querySelector("#endpoint");
+      const queryInput = document.querySelector("#query");
+      const queryLabel = document.querySelector("#queryLabel");
+      const queryHint = document.querySelector("#queryHint");
+      const countryField = document.querySelector("#countryField");
+      const responseBody = document.querySelector("#responseBody");
+      const responseStatus = document.querySelector("#responseStatus");
+      const requestUrl = document.querySelector("#requestUrl");
+      const runButton = document.querySelector("#runButton");
+      const copyResponse = document.querySelector("#copyResponse");
+      const copyUrl = document.querySelector("#copyUrl");
+      let latestResponse = "";
+      let latestUrl = "";
+
+      function currentOption() {
+        return endpointSelect.selectedOptions[0];
+      }
+
+      function updateForm() {
+        const option = currentOption();
+        queryLabel.textContent = option.dataset.label;
+        queryInput.placeholder = option.dataset.placeholder;
+        const hasCountry = option.dataset.locale === "country";
+        countryField.hidden = !hasCountry;
+        const isLang = option.dataset.param === "lang";
+        queryHint.textContent = isLang
+          ? "Use a language tag such as en-US."
+          : option.dataset.param === "song"
+            ? "Paste a song ID, ISRC, or music.apple.com song link."
+            : option.dataset.param === "region"
+              ? "Use a two-letter storefront code, for example us or gb."
+              : "The scraper sends this request to Apple Music and returns the response as JSON.";
+      }
+
+      endpointSelect.addEventListener("change", updateForm);
+      document.querySelectorAll(".quick-pick").forEach((button) => {
+        button.addEventListener("click", () => {
+          endpointSelect.value = "/search/songs";
+          updateForm();
+          queryInput.value = button.dataset.query;
+          queryInput.focus();
+        });
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const option = currentOption();
+        const url = new URL(option.value, window.location.origin);
+        url.searchParams.set(option.dataset.param, queryInput.value.trim());
+        if (option.dataset.locale === "country") url.searchParams.set("country", document.querySelector("#country").value);
+        if (option.value.startsWith("/search/") && option.value !== "/search/auto-complete") url.searchParams.set("limit", option.value === "/search/all" ? "8" : "10");
+
+        latestUrl = url.toString();
+        requestUrl.textContent = latestUrl;
+        responseBody.classList.remove("is-empty");
+        responseBody.textContent = "Requesting Apple Music data…";
+        responseStatus.textContent = "Loading";
+        runButton.disabled = true;
+        runButton.querySelector("span:last-child").textContent = "Loading…";
+        copyResponse.disabled = true;
+        copyUrl.disabled = false;
+
+        try {
+          const response = await fetch(url, { headers: { Accept: "application/json" } });
+          const raw = await response.text();
+          let data;
+          try {
+            data = JSON.parse(raw);
+            latestResponse = JSON.stringify(data, null, 2);
+          } catch {
+            latestResponse = raw || "The API returned an empty response.";
+          }
+          responseBody.textContent = latestResponse;
+          responseStatus.textContent = `${response.status} ${response.statusText}`;
+          copyResponse.disabled = false;
+        } catch (error) {
+          latestResponse = `Request failed: ${error instanceof Error ? error.message : "Unknown network error"}`;
+          responseBody.textContent = latestResponse;
+          responseStatus.textContent = "Network error";
+        } finally {
+          runButton.disabled = false;
+          runButton.querySelector("span:last-child").textContent = "Send request";
+        }
+      });
+
+      copyResponse.addEventListener("click", async () => {
+        if (!latestResponse) return;
+        await navigator.clipboard.writeText(latestResponse);
+        responseStatus.textContent = "JSON copied";
+      });
+      copyUrl.addEventListener("click", async () => {
+        if (!latestUrl) return;
+        await navigator.clipboard.writeText(latestUrl);
+        responseStatus.textContent = "URL copied";
+      });
+
+      fetch("/health", { headers: { Accept: "application/json" } })
+        .then((response) => {
+          if (!response.ok) throw new Error("API unavailable");
+          return response.json();
+        })
+        .then((health) => {
+          document.querySelector("#apiStateText").textContent = health.status === "ok" ? "API online" : "API response received";
+        })
+        .catch(() => {
+          document.querySelector("#apiStateText").textContent = "API unavailable";
+        });
+    </script>
+  </body>
+</html>
