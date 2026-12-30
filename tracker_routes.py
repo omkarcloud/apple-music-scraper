@@ -342,7 +342,7 @@ def tracker_live_filter():
                                 "artwork_url": ((song.get("artwork") or {}).get("link")),
                                 "link": song.get("link"),
                             },
-                            "matched_items": list(unique_items.values()),
+                            "matched_items": unique_items,
                         })
 
     matches.sort(key=lambda match: (match["region"].casefold(), match["rank"] or 999))
@@ -355,3 +355,109 @@ def tracker_live_filter():
         "scanned_at": datetime.now(timezone.utc).isoformat(),
         "tracked_count": len(tracked_items),
     })
+
+
+@route("/tracker/public/items", method="GET")
+def public_tracker_items():
+    try:
+        return _json_response({"items": tracker_store.list_shared_items()})
+    except Exception:
+        logger.exception("Could not load the shared tracker")
+        return _json_response({"error": "The shared tracker is temporarily unavailable."}, 503)
+
+
+@route("/tracker/public/items/<raw_id>/history", method="GET")
+def public_tracker_item_history(raw_id):
+    item_id = _validated_item_id(raw_id)
+    if item_id is None:
+        return _json_response({"error": "That shared tracker item does not exist."}, 404)
+    raw_limit = request.query.getunicode("limit") or "30"
+    if not raw_limit.isdigit():
+        return _json_response({"error": "History limit must be a number."}, 400)
+    limit = max(1, min(int(raw_limit), 100))
+    try:
+        return _json_response({"snapshots": tracker_store.shared_history(item_id, limit)})
+    except Exception:
+        logger.exception("Could not load shared tracker history")
+        return _json_response({"error": "Shared history is temporarily unavailable."}, 503)
+
+
+def _scan_shared_batch(tracked_items, offset, limit):
+    chart_regions = charts._top_100_entries()
+    eligible_regions = [region for region in chart_regions if region[1] == "global" or
+                        (isinstance(region[1], str) and re.fullmatch(r"[a-z]{2}", region[1]))]
+    if offset > len(eligible_regions):
+        return None, _json_response({"error": "The requested chart batch is out of range."}, 400)
+
+    batch = eligible_regions[offset:offset + limit]
+    songs_by_id = {}
+    songs_by_name = {}
+    artists_by_name = {}
+    for item in tracked_items:
+        if item["kind"] == "song":
+            songs_by_id.setdefault(item["catalog_id"], []).append(item)
+            songs_by_name.setdefault((_chart_match_key(item["name"]), _chart_match_key(item.get("artist_name"))), []).append(item)
+        elif item["kind"] == "artist":
+            artists_by_name.setdefault(_chart_match_key(item["name"]), []).append(item)
+
+    matches = []
+    failed_regions = []
+    if batch:
+        with ThreadPoolExecutor(max_workers=min(5, len(batch))) as executor:
+            futures = {executor.submit(_fetch_region_chart, region): region for region in batch}
+            for future in as_completed(futures):
+                fallback_region, fallback_code, _ = futures[future]
+                try:
+                    region_name, country_code, chart_songs = future.result()
+                except Exception:
+                    logger.exception("Could not load Daily Top 100 for %s", fallback_region)
+                    failed_regions.append({"region": fallback_region, "country_code": fallback_code})
+                    continue
+                for song in chart_songs:
+                    matched_items = _tracked_matches_for_song(song, songs_by_id, songs_by_name, artists_by_name)
+                    if matched_items:
+                        matches.append({
+                            "region": region_name,
+                            "country_code": country_code.upper() if country_code != "global" else "global",
+                            "rank": song.get("rank"),
+                            "song": {
+                                "id": str(song.get("id") or ""),
+                                "name": song.get("name"),
+                                "artist_name": song.get("artist_name"),
+                                "artwork_url": ((song.get("artwork") or {}).get("link")),
+                                "link": song.get("link"),
+                            },
+                            "matched_items": matched_items,
+                        })
+
+    matches.sort(key=lambda match: (match["region"].casefold(), match["rank"] or 999))
+    next_offset = offset + len(batch)
+    return {
+        "matches": matches,
+        "total_regions": len(eligible_regions),
+        "scanned_regions": len(batch) - len(failed_regions),
+        "failed_regions": failed_regions,
+        "next_offset": next_offset,
+        "has_more": next_offset < len(eligible_regions),
+        "scanned_at": datetime.now(timezone.utc).isoformat(),
+        "tracked_count": len(tracked_items),
+    }, None
+
+
+@route("/tracker/public/live-filter", method="GET")
+def public_tracker_live_filter():
+    raw_offset = request.query.getunicode("offset") or "0"
+    raw_limit = request.query.getunicode("limit") or "10"
+    if not raw_offset.isdigit() or not raw_limit.isdigit():
+        return _json_response({"error": "Chart batch values must be whole numbers."}, 400)
+    offset = int(raw_offset)
+    limit = int(raw_limit)
+    if limit < 1 or limit > 10 or offset > 10000:
+        return _json_response({"error": "Chart batch values are out of range."}, 400)
+    try:
+        tracked_items = tracker_store.list_shared_items()
+        result, error = _scan_shared_batch(tracked_items, offset, limit)
+    except Exception:
+        logger.exception("Could not prepare shared live chart scan")
+        return _json_response({"error": "The shared chart scan is temporarily unavailable."}, 503)
+    return error or _json_response(result)

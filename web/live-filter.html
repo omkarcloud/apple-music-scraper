@@ -44,7 +44,7 @@
       .scan-info { margin: 0; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
       .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
       .status { min-height: 74px; display: flex; align-items: center; gap: 12px; padding: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-      .status[hidden], .results[hidden], .auth-note[hidden] { display: none; }
+      .status[hidden], .results[hidden] { display: none; }
       .status[data-kind="error"] { color: var(--accent); }
       .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
       @keyframes spin { to { transform: rotate(360deg); } }
@@ -68,8 +68,6 @@
       .region { color: var(--muted); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
       .chart-link { color: inherit; text-decoration: none; }
       .chart-link:hover .song-title { color: var(--accent); }
-      .auth-note { margin-top: 16px; padding: 16px 18px; color: var(--muted); font-size: 13px; line-height: 1.55; }
-      .auth-note a { color: var(--ink); }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       @media (max-width: 640px) {
         .shell { width: min(100% - 28px, 560px); }
@@ -103,13 +101,13 @@
       <main>
         <p class="eyebrow">Worldwide chart scan</p>
         <h1>Where are your picks charting?</h1>
-        <p class="intro">Scan Apple Music&apos;s Daily Top 100 charts across available regions. Live Filter compares them with the songs and artists in your tracker and shows every match with its rank and region.</p>
+        <p class="intro">Scan Apple Music&apos;s Daily Top 100 charts across available regions. Live Filter compares them with the shared public watchlist and shows every match with its rank and region. No sign-in required.</p>
         <div class="control-row">
-          <button class="scan-button" id="scanButton" type="button" disabled>Scan all regions</button>
+          <button class="scan-button" id="scanButton" type="button">Scan all regions</button>
           <p class="scan-info">100 songs per region · Chart data refreshes on Apple Music&apos;s schedule</p>
         </div>
         <section class="panel" aria-label="Live chart matches">
-          <div class="status" id="scanStatus" role="status" aria-live="polite">Sign in to scan your tracked music.</div>
+          <div class="status" id="scanStatus" role="status" aria-live="polite">Ready to scan the shared watchlist.</div>
           <div class="results" id="results" hidden>
             <div class="summary">
               <div class="summary-copy">
@@ -126,7 +124,6 @@
             <div class="match-list" id="matchList" aria-live="polite"></div>
           </div>
         </section>
-        <p class="panel auth-note" id="authNote" hidden>You need to sign in before Live Filter can access your private tracker. <a href="/">Go to the tracker to sign in</a>, then return here.</p>
       </main>
     </div>
     <script type="module" src="/live-filter.js"></script>

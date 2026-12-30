@@ -88,7 +88,7 @@
       .auth-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
       .quiet-button { border: 0; background: transparent; color: var(--muted); font-size: 12px; }
       .quiet-button:hover { color: var(--ink); }
-      .tracker-workspace { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 16px; align-items: start; }
+      .tracker-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
       .tracker-panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
       .tracker-form { display: grid; gap: 14px; padding: 18px; }
       .tracker-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -168,94 +168,27 @@
       <main>
         <p class="eyebrow">Local API workspace</p>
         <h1>Explore the catalog.</h1>
-        <p class="intro">Search the Apple Music catalog, follow the songs and artists you care about, and save dated snapshots to your account.</p>
+        <p class="intro">Explore Apple Music&apos;s catalog and follow a shared public watchlist—no account or sign-in required.</p>
 
         <section class="tracker-section" aria-labelledby="trackerTitle">
           <div class="tracker-lead">
             <div>
-              <p class="eyebrow">Your catalog watchlist</p>
-              <h2 id="trackerTitle">Keep tabs on your picks.</h2>
-              <p>Refresh anytime to capture current catalog details and an artist&apos;s top-song ordering. Apple Music does not expose stream counts through this scraper.</p>
+              <p class="eyebrow">Shared catalog watchlist</p>
+              <h2 id="trackerTitle">Keep tabs on the picks.</h2>
+              <p>This public list is curated by the site owner and works without an account. Apple Music does not expose stream counts through this scraper.</p>
             </div>
-            <p class="tracker-status" id="trackerStatus" role="status" aria-live="polite">Checking sign-in…</p>
+            <p class="tracker-status" id="trackerStatus" role="status" aria-live="polite">Loading shared list…</p>
           </div>
 
-          <div class="tracker-panel auth-panel" id="authPanel">
-            <h3>Sign in to your tracker</h3>
-            <p class="hint">Your saved list and snapshot history are private to your account.</p>
-            <form class="auth-form" id="authForm">
-              <div class="field auth-name-field" id="authNameField" hidden>
-                <label class="field-label" for="authName">Name</label>
-                <input id="authName" name="name" type="text" maxlength="100" autocomplete="name" />
-              </div>
-              <div class="field">
-                <label class="field-label" for="authEmail">Email</label>
-                <input id="authEmail" name="email" type="email" maxlength="254" autocomplete="email" required />
-              </div>
-              <div class="field">
-                <label class="field-label" for="authPassword">Password</label>
-                <input id="authPassword" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" required />
-              </div>
-              <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
-              <div class="auth-actions">
-                <button class="run-button compact-button" id="authSubmit" type="submit">Sign in</button>
-                <button class="quiet-button" id="authSwitch" type="button">New here? Create an account</button>
-              </div>
-            </form>
-          </div>
-
-          <div class="tracker-workspace" id="trackerWorkspace" hidden>
-            <section class="tracker-panel" aria-labelledby="searchTrackerTitle">
-              <div class="panel-head">
-                <h3 class="panel-title" id="searchTrackerTitle">Find something to follow</h3>
-                <span class="panel-kicker">APPLE MUSIC</span>
-              </div>
-              <form class="tracker-form" id="searchForm">
-                <div class="tracker-form-row">
-                  <div class="field">
-                    <label class="field-label" for="trackerKind">Catalog type</label>
-                    <select id="trackerKind" name="kind">
-                      <option value="song">Songs</option>
-                      <option value="artist">Artists</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label class="field-label" for="trackerStorefront">Storefront</label>
-                    <select id="trackerStorefront" name="storefront">
-                      <option value="us">United States</option>
-                      <option value="gb">United Kingdom</option>
-                      <option value="ca">Canada</option>
-                      <option value="au">Australia</option>
-                      <option value="jp">Japan</option>
-                    </select>
-                  </div>
-                </div>
-                <div class="field">
-                  <label class="field-label" for="trackerSearch">Song or artist name</label>
-                  <div class="tracker-search-actions">
-                    <input id="trackerSearch" name="query" type="search" maxlength="200" placeholder="Search Apple Music" autocomplete="off" required />
-                    <button class="run-button" id="searchButton" type="submit">Search</button>
-                  </div>
-                </div>
-              </form>
-              <div class="search-results" id="searchResults" aria-live="polite"></div>
-            </section>
-
+          <div class="tracker-workspace" id="trackerWorkspace">
             <section class="tracker-panel" aria-labelledby="trackedTitle">
               <div class="panel-head tracked-panel-head">
                 <div class="tracked-panel-title">
-                  <h3 class="panel-title" id="trackedTitle">Your tracked music</h3>
-                  <span class="tracked-count" id="trackedCount">0 items</span>
+                  <h3 class="panel-title" id="trackedTitle">Shared tracked music</h3>
+                  <span class="tracked-count" id="trackedCount">Loading…</span>
                 </div>
-                <div class="tracked-head-actions">
-                  <button class="run-button refresh-all" id="refreshAll" type="button">Refresh all</button>
-                </div>
+                <span class="panel-kicker">PUBLIC · NO SIGN-IN</span>
               </div>
-              <div class="tracked-panel-head" style="padding: 10px 16px; border-bottom: 1px solid var(--line)">
-                <label class="auto-refresh"><input id="autoRefresh" type="checkbox" /> Refresh every 30 min while open</label>
-                <button class="quiet-button" id="signOut" type="button">Sign out</button>
-              </div>
-              <p class="tracked-updated" id="signedInAs" style="padding: 0 16px 8px"></p>
               <div class="tracked-items" id="trackedItems" aria-live="polite"></div>
             </section>
           </div>

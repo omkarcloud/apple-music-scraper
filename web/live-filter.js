@@ -1,6 +1,6 @@
-let authClient;
 let chartMatches = [];
 let activeFilter = "all";
+const BATCH_SIZE = 10;
 const $ = (selector) => document.querySelector(selector);
 
 function setStatus(message, kind = "") {
@@ -9,14 +9,14 @@ function setStatus(message, kind = "") {
   status.replaceChildren(document.createTextNode(message));
 }
 
-function showLoading() {
+function showLoading(message) {
   const status = $("#scanStatus");
   status.dataset.kind = "";
   status.replaceChildren();
   const spinner = document.createElement("span");
   spinner.className = "spinner";
   spinner.setAttribute("aria-hidden", "true");
-  status.append(spinner, document.createTextNode("Checking every available regional Daily Top 100. This may take a little while…"));
+  status.append(spinner, document.createTextNode(message));
 }
 
 function safeImageUrl(value) {
@@ -57,7 +57,7 @@ function makeMatchCard(match) {
   const trackedNames = [...new Set((match.matched_items || []).map((item) => `${item.kind}: ${item.name}`))];
   const tracked = document.createElement("span");
   tracked.className = "tracked-as";
-  tracked.textContent = `Matched your ${trackedNames.join(" · ")}`;
+  tracked.textContent = `Matched the shared ${trackedNames.join(" · ")}`;
   copy.append(title, artist, tracked);
   const region = document.createElement("div");
   region.className = "region-badge";
@@ -69,7 +69,7 @@ function makeMatchCard(match) {
   regionName.textContent = match.country_code === "global" ? "GLOBAL" : `${match.country_code} · ${match.region}`;
   region.append(rank, regionName);
   card.append(image, copy, region);
-  card.dataset.kinds = [...new Set((match.matched_items || []).map(matchKind))].join(" ");
+  card.dataset.kinds = [...new Set((match.matched_items || []).map((item) => matchKind(match, item)))].join(" ");
   return card;
 }
 
@@ -83,39 +83,57 @@ function renderMatches() {
     empty.className = "status";
     empty.textContent = chartMatches.length
       ? "No matches in this filter. Try All matches."
-      : "No tracked songs or artists appeared in the scanned regional charts.";
+      : "No shared tracked songs or artists appeared in the scanned regional charts.";
     list.append(empty);
     return;
   }
   visible.forEach((match) => list.append(makeMatchCard(match)));
 }
 
+async function fetchScanBatch(offset) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(BATCH_SIZE) });
+  const response = await fetch(`/tracker/public/live-filter?${params}`, {
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || `Chart batch failed with HTTP ${response.status}.`);
+  }
+  return body;
+}
+
 async function runScan() {
   const button = $("#scanButton");
   button.disabled = true;
   $("#results").hidden = true;
-  $("#authNote").hidden = true;
-  showLoading();
+  chartMatches = [];
+  showLoading("Starting a public chart scan…");
   try {
-    const { data, error } = await authClient.getSession();
-    if (error || !data?.session?.token) {
-      $("#authNote").hidden = false;
-      setStatus("Sign in to scan your tracked music.");
-      return;
-    }
-    const response = await fetch("/tracker/live-filter", {
-      headers: { Accept: "application/json", Authorization: `Bearer ${data.session.token}` },
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "The regional chart scan failed.");
-    chartMatches = body.matches || [];
+    let offset = 0;
+    let totalRegions = 0;
+    let scannedRegions = 0;
+    let unavailableRegions = 0;
+    let scannedAt = new Date().toISOString();
+    do {
+      const body = await fetchScanBatch(offset);
+      totalRegions = body.total_regions || 0;
+      scannedRegions += body.scanned_regions || 0;
+      unavailableRegions += (body.failed_regions || []).length;
+      chartMatches.push(...(body.matches || []));
+      offset = body.next_offset || 0;
+      scannedAt = body.scanned_at || scannedAt;
+      showLoading(`Scanned ${scannedRegions} of ${totalRegions} regions…`);
+      if (!body.has_more) break;
+    } while (true);
+
+    chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || 999) - (right.rank || 999));
     activeFilter = "all";
     document.querySelectorAll(".filter-button").forEach((filterButton) => {
       filterButton.setAttribute("aria-pressed", String(filterButton.dataset.filter === activeFilter));
     });
     $("#summaryTitle").textContent = `${chartMatches.length} chart ${chartMatches.length === 1 ? "match" : "matches"}`;
-    $("#summaryDetail").textContent = `${body.scanned_regions} of ${body.total_regions} regions scanned${body.unavailable_regions ? ` · ${body.unavailable_regions} unavailable` : ""}`;
-    $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(body.scanned_at))}`;
+    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} regions scanned${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
+    $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scannedAt))}`;
     $("#results").hidden = false;
     renderMatches();
     setStatus("Regional chart scan complete.");
@@ -126,37 +144,13 @@ async function runScan() {
   }
 }
 
-async function initialize() {
-  try {
-    const response = await fetch("/tracker/auth-config", { headers: { Accept: "application/json" } });
-    const config = await response.json();
-    if (!response.ok || !config.auth_url) throw new Error("Sign-in is not configured.");
-    const { createAuthClient } = await import("https://esm.sh/@neon/auth@0.10.1?bundle");
-    authClient = createAuthClient(config.auth_url);
-    $("#scanButton").addEventListener("click", runScan);
-    document.querySelectorAll(".filter-button").forEach((button) => {
-      button.addEventListener("click", () => {
-        activeFilter = button.dataset.filter;
-        document.querySelectorAll(".filter-button").forEach((filterButton) => {
-          filterButton.setAttribute("aria-pressed", String(filterButton === button));
-        });
-        renderMatches();
-      });
+$("#scanButton").addEventListener("click", runScan);
+document.querySelectorAll(".filter-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    activeFilter = button.dataset.filter;
+    document.querySelectorAll(".filter-button").forEach((filterButton) => {
+      filterButton.setAttribute("aria-pressed", String(filterButton === button));
     });
-    const { data, error } = await authClient.getSession();
-    if (!error && data?.session?.token) {
-      $("#scanButton").disabled = false;
-      setStatus("Ready to scan your tracked music.");
-    } else {
-      $("#scanButton").disabled = true;
-      $("#authNote").hidden = false;
-      setStatus("Sign in to scan your tracked music.");
-    }
-  } catch {
-    $("#scanButton").disabled = true;
-    setStatus("Sign-in could not be loaded. Return to the tracker and try again.", "error");
-    $("#authNote").hidden = false;
-  }
-}
-
-initialize();
+    renderMatches();
+  });
+});
