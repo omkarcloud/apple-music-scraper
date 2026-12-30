@@ -16,6 +16,7 @@ from apple_music import albums, artists, browse, catalog, charts, playlists, sea
 from apple_music import schemas as S
 from schema_fields import load_query
 from scraper_errors import BadRequest, NotFound
+import tracker_routes  # noqa: F401 (mounts authenticated tracker endpoints)
 
 
 def json_response(data, status=200):
@@ -143,6 +144,21 @@ ENDPOINTS = [
 
 for _path, _schema, _fn, _paginated in ENDPOINTS:
     mount(_path, _schema, _fn, _paginated)
+
+
+@route("/tracker.js", method="GET")
+def tracker_script():
+    return static_file("tracker.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
+@route("/live-filter.js", method="GET")
+def live_filter_script():
+    return static_file("live-filter.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
+@route("/live-filter", method="GET")
+def live_filter_page():
+    return static_file("live-filter.html", root=os.path.join(os.path.dirname(__file__), "web"))
 
 
 @route("/", method="GET")

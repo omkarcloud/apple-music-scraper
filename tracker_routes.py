@@ -1,0 +1,357 @@
+"""Authenticated endpoints for selecting catalog entries and saving snapshots."""
+import json
+import logging
+import os
+import re
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from uuid import UUID
+
+from bottle import request, response, route
+
+from apple_music import artists, charts, songs
+from scraper_errors import BadRequest, NotFound
+from tracker_auth import InvalidTrackerToken, TrackerAuthUnavailable, user_id_from_token
+import tracker_store
+
+
+logger = logging.getLogger(__name__)
+_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+_STOREFRONT_RE = re.compile(r"^[a-z]{2}$")
+_ALLOWED_ADD_FIELDS = {"kind", "catalog_id", "storefront"}
+
+
+def _json_response(data, status=200):
+    response.status = status
+    response.content_type = "application/json; charset=utf-8"
+    return json.dumps(data, ensure_ascii=False)
+
+
+def _auth_user():
+    header = request.get_header("Authorization", "")
+    scheme, separator, token = header.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token.strip():
+        return None, _json_response({"error": "Sign in to use your personal tracker."}, 401)
+    try:
+        return user_id_from_token(token.strip()), None
+    except InvalidTrackerToken:
+        return None, _json_response({"error": "Your session is invalid or expired. Please sign in again."}, 401)
+    except TrackerAuthUnavailable:
+        logger.exception("Neon Auth verification is unavailable")
+        return None, _json_response({"error": "Sign-in verification is temporarily unavailable."}, 503)
+
+
+def _body_object(allowed_fields):
+    if request.content_length and request.content_length > 8192:
+        return None, _json_response({"error": "Request body is too large."}, 413)
+    body = request.json
+    if not isinstance(body, dict) or not set(body).issubset(allowed_fields):
+        return None, _json_response({"error": "Invalid request body."}, 400)
+    return body, None
+
+
+def _artwork_url(details):
+    artwork = details.get("artwork") or {}
+    url = artwork.get("link") if isinstance(artwork, dict) else None
+    return url if isinstance(url, str) and url.startswith("https://") else None
+
+
+def _latest_release(details):
+    release = details.get("latest_release") or {}
+    if not isinstance(release, dict):
+        return None
+    return {
+        "id": release.get("id"),
+        "name": release.get("name"),
+        "release_date": release.get("release_date"),
+        "track_count": release.get("track_count"),
+        "artwork_url": _artwork_url(release),
+    }
+
+
+def _resolve_details(kind, catalog_id, storefront):
+    if kind == "song":
+        details = songs.details({"id": catalog_id}, country=storefront)
+        album = details.get("album") or {}
+        payload = {
+            "name": details.get("name"),
+            "artist_name": details.get("artist_name"),
+            "album_name": album.get("name") or details.get("album_name"),
+            "release_date": details.get("release_date"),
+            "isrc": details.get("isrc"),
+            "duration": details.get("duration"),
+            "genres": details.get("genres") or [],
+            "has_lyrics": bool(details.get("has_lyrics")),
+            "has_time_synced_lyrics": bool(details.get("has_time_synced_lyrics")),
+            "link": details.get("link"),
+            "artwork_url": _artwork_url(details),
+        }
+        item = {
+            "kind": kind,
+            "catalog_id": str(details.get("id") or catalog_id),
+            "name": payload["name"] or "Untitled song",
+            "artist_name": payload["artist_name"],
+            "artwork_url": payload["artwork_url"],
+            "storefront": storefront,
+        }
+        return item, payload
+
+    details = artists.details({"id": catalog_id}, country=storefront)
+    top_songs = []
+    for index, song in enumerate(details.get("top_songs") or []):
+        if index >= 10:
+            break
+        top_songs.append({
+            "id": str(song.get("id") or ""),
+            "name": song.get("name"),
+            "artist_name": song.get("artist_name"),
+            "album_name": song.get("album_name"),
+            "link": song.get("link"),
+            "artwork_url": _artwork_url(song),
+            "position": index + 1,
+        })
+    payload = {
+        "name": details.get("name"),
+        "origin": details.get("origin"),
+        "born_or_formed": details.get("born_or_formed"),
+        "is_group": details.get("is_group"),
+        "genres": details.get("genres") or [],
+        "latest_release": _latest_release(details),
+        "top_songs": top_songs,
+        "link": details.get("link"),
+        "artwork_url": _artwork_url(details),
+    }
+    item = {
+        "kind": kind,
+        "catalog_id": str(details.get("id") or catalog_id),
+        "name": payload["name"] or "Unknown artist",
+        "artist_name": None,
+        "artwork_url": payload["artwork_url"],
+        "storefront": storefront,
+    }
+    return item, payload
+
+
+def _validated_item_id(raw_id):
+    try:
+        return UUID(raw_id)
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def _lookup_error(error):
+    if isinstance(error, NotFound):
+        return _json_response({"error": "That item could not be found in this Apple Music storefront."}, 404)
+    if isinstance(error, (BadRequest, ValueError)):
+        return _json_response({"error": "Apple Music could not accept that item or storefront."}, 400)
+    logger.exception("Apple Music tracker lookup failed", exc_info=error)
+    return _json_response({"error": "Apple Music is temporarily unavailable. Please try again."}, 502)
+
+
+@route("/tracker/auth-config", method="GET")
+def tracker_auth_config():
+    auth_url = os.environ.get("NEON_AUTH_BASE_URL")
+    if not auth_url:
+        return _json_response({"error": "Neon Auth is not configured."}, 503)
+    return _json_response({"auth_url": auth_url})
+
+
+@route("/tracker/items", method="GET")
+def tracker_items():
+    user_id, error = _auth_user()
+    if error:
+        return error
+    try:
+        return _json_response({"items": tracker_store.list_items(user_id)})
+    except Exception:
+        logger.exception("Could not load tracker items")
+        return _json_response({"error": "Your tracker is temporarily unavailable."}, 503)
+
+
+@route("/tracker/items", method="POST")
+def tracker_add_item():
+    user_id, error = _auth_user()
+    if error:
+        return error
+    body, error = _body_object(_ALLOWED_ADD_FIELDS)
+    if error:
+        return error
+    kind = body.get("kind")
+    catalog_id = body.get("catalog_id")
+    storefront = body.get("storefront", "us")
+    if kind not in {"song", "artist"}:
+        return _json_response({"error": "Choose a song or artist."}, 400)
+    if not isinstance(catalog_id, str) or not _ID_RE.fullmatch(catalog_id):
+        return _json_response({"error": "Choose a valid Apple Music search result."}, 400)
+    if not isinstance(storefront, str) or not _STOREFRONT_RE.fullmatch(storefront):
+        return _json_response({"error": "Choose a two-letter storefront code."}, 400)
+    try:
+        item, payload = _resolve_details(kind, catalog_id, storefront)
+    except Exception as lookup_error:
+        return _lookup_error(lookup_error)
+    try:
+        stored = tracker_store.add_item_and_snapshot(user_id, item, payload)
+        return _json_response({"item": stored, "snapshot_saved": True}, 201)
+    except Exception:
+        logger.exception("Could not save tracker item")
+        return _json_response({"error": "Your tracker could not save this item right now."}, 503)
+
+
+@route("/tracker/items/<raw_id>/history", method="GET")
+def tracker_item_history(raw_id):
+    user_id, error = _auth_user()
+    if error:
+        return error
+    item_id = _validated_item_id(raw_id)
+    if item_id is None:
+        return _json_response({"error": "That tracker item does not exist."}, 404)
+    try:
+        if not tracker_store.get_item(user_id, item_id):
+            return _json_response({"error": "That tracker item does not exist."}, 404)
+        raw_limit = request.query.getunicode("limit") or "30"
+        if not raw_limit.isdigit():
+            return _json_response({"error": "History limit must be a number."}, 400)
+        limit = max(1, min(int(raw_limit), 100))
+        return _json_response({"snapshots": tracker_store.history(user_id, item_id, limit)})
+    except Exception:
+        logger.exception("Could not load tracker history")
+        return _json_response({"error": "History is temporarily unavailable."}, 503)
+
+
+@route("/tracker/items/<raw_id>/refresh", method="POST")
+def tracker_refresh_item(raw_id):
+    user_id, error = _auth_user()
+    if error:
+        return error
+    item_id = _validated_item_id(raw_id)
+    if item_id is None:
+        return _json_response({"error": "That tracker item does not exist."}, 404)
+    try:
+        existing = tracker_store.get_item(user_id, item_id)
+        if not existing:
+            return _json_response({"error": "That tracker item does not exist."}, 404)
+    except Exception:
+        logger.exception("Could not load tracker item")
+        return _json_response({"error": "Your tracker is temporarily unavailable."}, 503)
+    try:
+        item, payload = _resolve_details(existing["kind"], existing["catalog_id"], existing["storefront"])
+    except Exception as lookup_error:
+        return _lookup_error(lookup_error)
+    try:
+        changes = tracker_store.add_snapshot(user_id, item_id, item, payload)
+        return _json_response({"snapshot_saved": True, "changes": changes})
+    except Exception:
+        logger.exception("Could not save tracker snapshot")
+        return _json_response({"error": "The latest snapshot could not be saved."}, 503)
+
+
+@route("/tracker/items/<raw_id>", method="DELETE")
+def tracker_remove_item(raw_id):
+    user_id, error = _auth_user()
+    if error:
+        return error
+    item_id = _validated_item_id(raw_id)
+    if item_id is None:
+        return _json_response({"error": "That tracker item does not exist."}, 404)
+    try:
+        removed = tracker_store.delete_item(user_id, item_id)
+    except Exception:
+        logger.exception("Could not remove tracker item")
+        return _json_response({"error": "The tracker item could not be removed."}, 503)
+    if not removed:
+        return _json_response({"error": "That tracker item does not exist."}, 404)
+    return _json_response({"removed": True})
+
+
+def _chart_match_key(value):
+    normalized = unicodedata.normalize("NFKD", value or "")
+    normalized = "".join(character for character in normalized if not unicodedata.combining(character))
+    return re.sub(r"[^a-z0-9]+", " ", normalized.casefold()).strip()
+
+
+def _fetch_region_chart(region):
+    region_name, country_code, _playlist = region
+    chart = charts.daily_top_100(country_code)
+    return region_name, country_code, chart.get("songs") or []
+
+
+def _tracked_matches_for_song(song, songs_by_id, songs_by_name, artists_by_name):
+    song_id = str(song.get("id") or "")
+    title_key = _chart_match_key(song.get("name"))
+    artist_key = _chart_match_key(song.get("artist_name"))
+    matched_items = list(songs_by_id.get(song_id, []))
+    if not matched_items:
+        matched_items.extend(songs_by_name.get((title_key, artist_key), []))
+    matched_items.extend(artists_by_name.get(artist_key, []))
+    return list({item["id"]: item for item in matched_items}.values())
+
+
+@route("/tracker/live-filter", method="GET")
+def tracker_live_filter():
+    user_id, error = _auth_user()
+    if error:
+        return error
+    try:
+        tracked_items = tracker_store.list_items(user_id)
+        chart_regions = charts._top_100_entries()
+    except Exception:
+        logger.exception("Could not prepare live chart scan")
+        return _json_response({"error": "The live chart scan is temporarily unavailable."}, 503)
+
+    eligible_regions = [region for region in chart_regions if region[1] == "global" or
+                        (isinstance(region[1], str) and re.fullmatch(r"[a-z]{2}", region[1]))]
+    unresolved_regions = len(chart_regions) - len(eligible_regions)
+    songs_by_id = {}
+    songs_by_name = {}
+    artists_by_name = {}
+    for item in tracked_items:
+        if item["kind"] == "song":
+            songs_by_id.setdefault(item["catalog_id"], []).append(item)
+            songs_by_name.setdefault((_chart_match_key(item["name"]), _chart_match_key(item.get("artist_name"))), []).append(item)
+        elif item["kind"] == "artist":
+            artists_by_name.setdefault(_chart_match_key(item["name"]), []).append(item)
+
+    matches = []
+    failed_regions = []
+    if eligible_regions:
+        with ThreadPoolExecutor(max_workers=min(10, len(eligible_regions))) as executor:
+            futures = {executor.submit(_fetch_region_chart, region): region for region in eligible_regions}
+            for future in as_completed(futures):
+                fallback_region, fallback_code, _ = futures[future]
+                try:
+                    region_name, country_code, chart_songs = future.result()
+                except Exception:
+                    logger.exception("Could not load Daily Top 100 for %s", fallback_region)
+                    failed_regions.append({"region": fallback_region, "country_code": fallback_code})
+                    continue
+                for song in chart_songs:
+                    unique_items = _tracked_matches_for_song(
+                        song, songs_by_id, songs_by_name, artists_by_name
+                    )
+                    if unique_items:
+                        song_id = str(song.get("id") or "")
+                        matches.append({
+                            "region": region_name,
+                            "country_code": country_code.upper() if country_code != "global" else "global",
+                            "rank": song.get("rank"),
+                            "song": {
+                                "id": song_id,
+                                "name": song.get("name"),
+                                "artist_name": song.get("artist_name"),
+                                "artwork_url": ((song.get("artwork") or {}).get("link")),
+                                "link": song.get("link"),
+                            },
+                            "matched_items": list(unique_items.values()),
+                        })
+
+    matches.sort(key=lambda match: (match["region"].casefold(), match["rank"] or 999))
+    return _json_response({
+        "matches": matches,
+        "total_regions": len(chart_regions),
+        "scanned_regions": len(eligible_regions) - len(failed_regions),
+        "unavailable_regions": len(failed_regions) + unresolved_regions,
+        "failed_regions": failed_regions,
+        "scanned_at": datetime.now(timezone.utc).isoformat(),
+        "tracked_count": len(tracked_items),
+    })
