@@ -1,3 +1,4 @@
+from tracker_routes import _chart_match_key, _tracked_matches_for_song
 from tracker_store import _diff_payload
 
 
@@ -20,6 +21,36 @@ def test_song_snapshot_reports_catalog_field_changes():
         {"field": "name", "before": "Old title", "after": "New title"}
     ]
     assert changes["top_songs"] is None
+
+
+def test_live_filter_matches_songs_across_storefront_ids_and_tracked_artists():
+    song_item = {
+        "id": "saved-song",
+        "kind": "song",
+        "catalog_id": "storefront-specific-id",
+        "name": "Crazy in Love",
+        "artist_name": "Beyoncé",
+    }
+    artist_item = {
+        "id": "saved-artist",
+        "kind": "artist",
+        "catalog_id": "artist-id",
+        "name": "Beyoncé",
+    }
+    songs_by_id = {song_item["catalog_id"]: [song_item]}
+    songs_by_name = {
+        (_chart_match_key(song_item["name"]), _chart_match_key(song_item["artist_name"])): [song_item]
+    }
+    artists_by_name = {_chart_match_key(artist_item["name"]): [artist_item]}
+
+    matches = _tracked_matches_for_song(
+        {"id": "another-storefront-id", "name": "Crazy in Love", "artist_name": "Beyonce"},
+        songs_by_id,
+        songs_by_name,
+        artists_by_name,
+    )
+
+    assert {item["id"] for item in matches} == {"saved-song", "saved-artist"}
 
 
 def test_artist_snapshot_reports_new_and_reordered_top_songs():

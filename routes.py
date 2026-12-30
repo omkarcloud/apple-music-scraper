@@ -151,6 +151,16 @@ def tracker_script():
     return static_file("tracker.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
 
 
+@route("/live-filter.js", method="GET")
+def live_filter_script():
+    return static_file("live-filter.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
+@route("/live-filter", method="GET")
+def live_filter_page():
+    return static_file("live-filter.html", root=os.path.join(os.path.dirname(__file__), "web"))
+
+
 @route("/", method="GET")
 def playground():
     return static_file("playground.html", root=os.path.join(os.path.dirname(__file__), "web"))

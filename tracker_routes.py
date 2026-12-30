@@ -3,11 +3,14 @@ import json
 import logging
 import os
 import re
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from uuid import UUID
 
 from bottle import request, response, route
 
-from apple_music import artists, songs
+from apple_music import artists, charts, songs
 from scraper_errors import BadRequest, NotFound
 from tracker_auth import InvalidTrackerToken, TrackerAuthUnavailable, user_id_from_token
 import tracker_store
@@ -259,3 +262,96 @@ def tracker_remove_item(raw_id):
     if not removed:
         return _json_response({"error": "That tracker item does not exist."}, 404)
     return _json_response({"removed": True})
+
+
+def _chart_match_key(value):
+    normalized = unicodedata.normalize("NFKD", value or "")
+    normalized = "".join(character for character in normalized if not unicodedata.combining(character))
+    return re.sub(r"[^a-z0-9]+", " ", normalized.casefold()).strip()
+
+
+def _fetch_region_chart(region):
+    region_name, country_code, _playlist = region
+    chart = charts.daily_top_100(country_code)
+    return region_name, country_code, chart.get("songs") or []
+
+
+def _tracked_matches_for_song(song, songs_by_id, songs_by_name, artists_by_name):
+    song_id = str(song.get("id") or "")
+    title_key = _chart_match_key(song.get("name"))
+    artist_key = _chart_match_key(song.get("artist_name"))
+    matched_items = list(songs_by_id.get(song_id, []))
+    if not matched_items:
+        matched_items.extend(songs_by_name.get((title_key, artist_key), []))
+    matched_items.extend(artists_by_name.get(artist_key, []))
+    return list({item["id"]: item for item in matched_items}.values())
+
+
+@route("/tracker/live-filter", method="GET")
+def tracker_live_filter():
+    user_id, error = _auth_user()
+    if error:
+        return error
+    try:
+        tracked_items = tracker_store.list_items(user_id)
+        chart_regions = charts._top_100_entries()
+    except Exception:
+        logger.exception("Could not prepare live chart scan")
+        return _json_response({"error": "The live chart scan is temporarily unavailable."}, 503)
+
+    eligible_regions = [region for region in chart_regions if region[1] == "global" or
+                        (isinstance(region[1], str) and re.fullmatch(r"[a-z]{2}", region[1]))]
+    unresolved_regions = len(chart_regions) - len(eligible_regions)
+    songs_by_id = {}
+    songs_by_name = {}
+    artists_by_name = {}
+    for item in tracked_items:
+        if item["kind"] == "song":
+            songs_by_id.setdefault(item["catalog_id"], []).append(item)
+            songs_by_name.setdefault((_chart_match_key(item["name"]), _chart_match_key(item.get("artist_name"))), []).append(item)
+        elif item["kind"] == "artist":
+            artists_by_name.setdefault(_chart_match_key(item["name"]), []).append(item)
+
+    matches = []
+    failed_regions = []
+    if eligible_regions:
+        with ThreadPoolExecutor(max_workers=min(10, len(eligible_regions))) as executor:
+            futures = {executor.submit(_fetch_region_chart, region): region for region in eligible_regions}
+            for future in as_completed(futures):
+                fallback_region, fallback_code, _ = futures[future]
+                try:
+                    region_name, country_code, chart_songs = future.result()
+                except Exception:
+                    logger.exception("Could not load Daily Top 100 for %s", fallback_region)
+                    failed_regions.append({"region": fallback_region, "country_code": fallback_code})
+                    continue
+                for song in chart_songs:
+                    unique_items = _tracked_matches_for_song(
+                        song, songs_by_id, songs_by_name, artists_by_name
+                    )
+                    if unique_items:
+                        song_id = str(song.get("id") or "")
+                        matches.append({
+                            "region": region_name,
+                            "country_code": country_code.upper() if country_code != "global" else "global",
+                            "rank": song.get("rank"),
+                            "song": {
+                                "id": song_id,
+                                "name": song.get("name"),
+                                "artist_name": song.get("artist_name"),
+                                "artwork_url": ((song.get("artwork") or {}).get("link")),
+                                "link": song.get("link"),
+                            },
+                            "matched_items": list(unique_items.values()),
+                        })
+
+    matches.sort(key=lambda match: (match["region"].casefold(), match["rank"] or 999))
+    return _json_response({
+        "matches": matches,
+        "total_regions": len(chart_regions),
+        "scanned_regions": len(eligible_regions) - len(failed_regions),
+        "unavailable_regions": len(failed_regions) + unresolved_regions,
+        "failed_regions": failed_regions,
+        "scanned_at": datetime.now(timezone.utc).isoformat(),
+        "tracked_count": len(tracked_items),
+    })
