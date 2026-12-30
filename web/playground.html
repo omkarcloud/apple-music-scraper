@@ -13,7 +13,7 @@
         --panel: #151518;
         --line: #33333a;
         --ink: #f5f5f7;
-        --muted: #a5a5ae;
+        --muted: color-mix(in srgb, var(--ink) 62%, var(--page));
         --accent: #fa243c;
         font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
         background: var(--page);
@@ -72,6 +72,66 @@
       .json-output.is-empty { color: var(--muted); }
       .footer-note { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; color: var(--muted); font-size: 11px; line-height: 1.5; }
       .footer-note code { color: var(--ink); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .tracker-section { margin-top: 46px; }
+      .tracker-lead { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+      .tracker-lead h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.04em; line-height: 1.12; }
+      .tracker-lead p { max-width: 650px; margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+      .tracker-status { flex: none; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+      .tracker-status[data-kind="online"] { color: var(--ink); }
+      .tracker-status[data-kind="error"] { color: var(--accent); }
+      .auth-panel { max-width: 520px; padding: 20px; }
+      .auth-panel[hidden], .tracker-workspace[hidden], .history-panel[hidden] { display: none; }
+      .auth-panel h3, .history-panel h3 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
+      .auth-form { display: grid; gap: 14px; margin-top: 18px; }
+      .auth-name-field[hidden] { display: none; }
+      .auth-message { min-height: 18px; margin: 0; color: var(--accent); font-size: 12px; line-height: 1.5; }
+      .auth-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .quiet-button { border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+      .quiet-button:hover { color: var(--ink); }
+      .tracker-workspace { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 16px; align-items: start; }
+      .tracker-panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .tracker-form { display: grid; gap: 14px; padding: 18px; }
+      .tracker-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .tracker-search-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
+      .tracker-search-actions .run-button { width: auto; min-width: 94px; padding: 0 16px; }
+      .compact-button { width: auto; min-height: 38px; padding: 0 13px; font-size: 12px; }
+      .search-results { display: grid; gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+      .search-result { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 16px; background: var(--panel); }
+      .music-artwork, .artwork-fallback { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; background: var(--page); }
+      .artwork-fallback { display: grid; place-items: center; color: var(--muted); font-size: 17px; }
+      .search-result-copy { min-width: 0; }
+      .search-result-title { overflow: hidden; margin: 4px 0 2px; font-size: 13px; font-weight: 620; text-overflow: ellipsis; white-space: nowrap; }
+      .kind-tag, .storefront-tag { color: var(--muted); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-transform: uppercase; }
+      .storefront-tag { padding-left: 8px; }
+      .tracked-panel-head { align-items: flex-start; gap: 12px; padding-top: 14px; padding-bottom: 14px; }
+      .tracked-panel-title { display: grid; gap: 4px; }
+      .tracked-count { color: var(--muted); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .tracked-head-actions { display: flex; align-items: center; gap: 10px; }
+      .refresh-all { width: auto; min-height: 34px; padding: 0 12px; }
+      .auto-refresh { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; }
+      .auto-refresh input { width: 15px; min-height: 15px; margin: 0; accent-color: var(--accent); }
+      .tracked-items { display: grid; gap: 1px; background: var(--line); }
+      .tracked-card { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px; padding: 16px; background: var(--panel); }
+      .tracked-card > .music-artwork, .tracked-card > .artwork-fallback { width: 54px; height: 54px; border-radius: 8px; }
+      .tracked-copy { min-width: 0; }
+      .tracked-title { overflow: hidden; margin: 5px 0 2px; font-size: 14px; font-weight: 640; letter-spacing: -.015em; text-overflow: ellipsis; white-space: nowrap; }
+      .tracked-subtitle, .tracked-summary, .tracked-updated { margin: 2px 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .tracked-summary { margin-top: 7px; }
+      .tracked-updated { font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .tracked-actions { grid-column: 2; display: flex; align-items: center; gap: 12px; margin-top: -4px; }
+      .text-button { padding: 3px 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
+      .text-button:hover { color: var(--ink); }
+      .danger-button:hover { color: var(--accent); }
+      .top-songs-list { grid-column: 2; display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+      .top-song { overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
+      .empty-state { margin: 0; padding: 20px 16px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+      .history-panel { margin-top: 16px; }
+      .history-entry { display: grid; gap: 7px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+      .history-entry:last-child { border-bottom: 0; }
+      .history-entry-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .history-time { color: var(--ink); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .history-changes { display: grid; gap: 4px; margin: 0; padding-left: 17px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .history-facts { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       @media (max-width: 760px) {
         .shell { width: min(100% - 28px, 560px); }
@@ -80,6 +140,11 @@
         .toplinks a { display: none; }
         main { padding-top: 52px; }
         .workspace { grid-template-columns: 1fr; margin-top: 30px; }
+        .tracker-workspace { grid-template-columns: 1fr; }
+        .tracker-lead { align-items: flex-start; flex-direction: column; }
+        .tracker-status { text-align: left; }
+        .tracked-head-actions { gap: 7px; }
+        .auto-refresh { max-width: 190px; line-height: 1.4; }
         .json-output { min-height: 280px; }
         .footer-note { align-items: flex-start; flex-direction: column; }
       }
@@ -102,7 +167,106 @@
       <main>
         <p class="eyebrow">Local API workspace</p>
         <h1>Explore the catalog.</h1>
-        <p class="intro">Try a request against your local Apple Music Scraper, then inspect the exact JSON response. No API key or database required.</p>
+        <p class="intro">Search the Apple Music catalog, follow the songs and artists you care about, and save dated snapshots to your account.</p>
+
+        <section class="tracker-section" aria-labelledby="trackerTitle">
+          <div class="tracker-lead">
+            <div>
+              <p class="eyebrow">Your catalog watchlist</p>
+              <h2 id="trackerTitle">Keep tabs on your picks.</h2>
+              <p>Refresh anytime to capture current catalog details and an artist&apos;s top-song ordering. Apple Music does not expose stream counts through this scraper.</p>
+            </div>
+            <p class="tracker-status" id="trackerStatus" role="status" aria-live="polite">Checking sign-in…</p>
+          </div>
+
+          <div class="tracker-panel auth-panel" id="authPanel">
+            <h3>Sign in to your tracker</h3>
+            <p class="hint">Your saved list and snapshot history are private to your account.</p>
+            <form class="auth-form" id="authForm">
+              <div class="field auth-name-field" id="authNameField" hidden>
+                <label class="field-label" for="authName">Name</label>
+                <input id="authName" name="name" type="text" maxlength="100" autocomplete="name" />
+              </div>
+              <div class="field">
+                <label class="field-label" for="authEmail">Email</label>
+                <input id="authEmail" name="email" type="email" maxlength="254" autocomplete="email" required />
+              </div>
+              <div class="field">
+                <label class="field-label" for="authPassword">Password</label>
+                <input id="authPassword" name="password" type="password" minlength="8" maxlength="128" autocomplete="current-password" required />
+              </div>
+              <p class="auth-message" id="authMessage" role="status" aria-live="polite"></p>
+              <div class="auth-actions">
+                <button class="run-button compact-button" id="authSubmit" type="submit">Sign in</button>
+                <button class="quiet-button" id="authSwitch" type="button">New here? Create an account</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="tracker-workspace" id="trackerWorkspace" hidden>
+            <section class="tracker-panel" aria-labelledby="searchTrackerTitle">
+              <div class="panel-head">
+                <h3 class="panel-title" id="searchTrackerTitle">Find something to follow</h3>
+                <span class="panel-kicker">APPLE MUSIC</span>
+              </div>
+              <form class="tracker-form" id="searchForm">
+                <div class="tracker-form-row">
+                  <div class="field">
+                    <label class="field-label" for="trackerKind">Catalog type</label>
+                    <select id="trackerKind" name="kind">
+                      <option value="song">Songs</option>
+                      <option value="artist">Artists</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label class="field-label" for="trackerStorefront">Storefront</label>
+                    <select id="trackerStorefront" name="storefront">
+                      <option value="us">United States</option>
+                      <option value="gb">United Kingdom</option>
+                      <option value="ca">Canada</option>
+                      <option value="au">Australia</option>
+                      <option value="jp">Japan</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label class="field-label" for="trackerSearch">Song or artist name</label>
+                  <div class="tracker-search-actions">
+                    <input id="trackerSearch" name="query" type="search" maxlength="200" placeholder="Search Apple Music" autocomplete="off" required />
+                    <button class="run-button" id="searchButton" type="submit">Search</button>
+                  </div>
+                </div>
+              </form>
+              <div class="search-results" id="searchResults" aria-live="polite"></div>
+            </section>
+
+            <section class="tracker-panel" aria-labelledby="trackedTitle">
+              <div class="panel-head tracked-panel-head">
+                <div class="tracked-panel-title">
+                  <h3 class="panel-title" id="trackedTitle">Your tracked music</h3>
+                  <span class="tracked-count" id="trackedCount">0 items</span>
+                </div>
+                <div class="tracked-head-actions">
+                  <button class="run-button refresh-all" id="refreshAll" type="button">Refresh all</button>
+                </div>
+              </div>
+              <div class="tracked-panel-head" style="padding: 10px 16px; border-bottom: 1px solid var(--line)">
+                <label class="auto-refresh"><input id="autoRefresh" type="checkbox" /> Refresh every 30 min while open</label>
+                <button class="quiet-button" id="signOut" type="button">Sign out</button>
+              </div>
+              <p class="tracked-updated" id="signedInAs" style="padding: 0 16px 8px"></p>
+              <div class="tracked-items" id="trackedItems" aria-live="polite"></div>
+            </section>
+          </div>
+
+          <section class="tracker-panel history-panel" id="historyPanel" aria-labelledby="historyTitle" hidden>
+            <div class="panel-head">
+              <h3 class="panel-title" id="historyTitle">Snapshot history</h3>
+              <button class="quiet-button" id="closeHistory" type="button">Close history</button>
+            </div>
+            <div id="historyView" aria-live="polite"></div>
+          </section>
+        </section>
 
         <section class="workspace" aria-label="API request playground">
           <div class="panel">
@@ -174,6 +338,7 @@
       </main>
     </div>
 
+    <script type="module" src="/tracker.js"></script>
     <script>
       const form = document.querySelector("#requestForm");
       const endpointSelect = document.querySelector("#endpoint");
