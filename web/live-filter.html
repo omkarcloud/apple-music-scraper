@@ -38,6 +38,12 @@
       h1 { margin: 0; font-size: clamp(42px, 7vw, 72px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
       .intro { max-width: 660px; margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
       .control-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 18px; }
+      .control-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .chart-choice { display: flex; align-items: center; gap: 12px; margin: 0; padding: 0; border: 0; }
+      .chart-choice legend { margin-right: 10px; color: var(--muted); font-size: 12px; font-weight: 600; }
+      .chart-option { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-size: 12px; white-space: nowrap; }
+      .chart-option input { width: 14px; height: 14px; margin: 0; accent-color: var(--accent); }
+      .chart-choice:disabled .chart-option { opacity: .65; }
       .scan-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 680; }
       .scan-button:hover { filter: brightness(1.08); }
       .scan-button:disabled { cursor: wait; opacity: .7; }
@@ -87,6 +93,8 @@
         .toplinks { gap: 14px; }
         main { padding-top: 52px; }
         .control-row { align-items: flex-start; flex-direction: column; }
+        .control-actions { align-items: flex-start; flex-direction: column; }
+        .chart-choice { flex-wrap: wrap; }
         .scan-info { text-align: left; }
         .summary { align-items: flex-start; flex-direction: column; }
         .summary time { white-space: normal; }
@@ -115,10 +123,17 @@
       <main>
         <p class="eyebrow">Worldwide chart scan</p>
         <h1>Where are your picks charting?</h1>
-        <p class="intro">Scan Apple Music&apos;s Daily Top 100 charts across available regions. Live Filter compares them with the shared public watchlist and shows every match with its rank and region. No sign-in required.</p>
+        <p class="intro">Scan Apple Music&apos;s regional charts and compare them with the shared public watchlist. Choose the chart before scanning to see tracked songs and artists with their rank and region. No sign-in required.</p>
         <div class="control-row">
-          <button class="scan-button" id="scanButton" type="button">Scan all regions</button>
-          <p class="scan-info">100 songs per region · Chart data refreshes on Apple Music&apos;s schedule</p>
+          <div class="control-actions">
+            <fieldset class="chart-choice" id="chartChoice">
+              <legend>Chart</legend>
+              <label class="chart-option"><input type="radio" name="chartMode" value="daily_top_100" checked /> Daily Top 100</label>
+              <label class="chart-option"><input type="radio" name="chartMode" value="real_time_top_200" /> Real-time Top 200</label>
+            </fieldset>
+            <button class="scan-button" id="scanButton" type="button">Scan all regions</button>
+          </div>
+          <p class="scan-info" id="scanInfo">100 songs per region · Charts refresh on Apple Music&apos;s schedule</p>
         </div>
         <section class="panel" aria-label="Live chart matches">
           <div class="status" id="scanStatus" role="status" aria-live="polite">Ready to scan the shared watchlist.</div>
