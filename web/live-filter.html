@@ -40,6 +40,7 @@
       .control-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 18px; }
       .control-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
       .chart-label { margin: 0; color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+      .chart-select { min-height: 46px; max-width: 100%; padding: 0 36px 0 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 600; }
       .scan-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 680; }
       .scan-button:hover { filter: brightness(1.08); }
       .scan-button:disabled { cursor: wait; opacity: .7; }
@@ -118,13 +119,21 @@
       <main>
         <p class="eyebrow">Worldwide chart scan</p>
         <h1>Where are your picks charting?</h1>
-        <p class="intro">Scan Apple Music&apos;s Daily Top 100 regional charts and compare them with the shared public watchlist to see tracked songs and artists with their rank and region. No sign-in required.</p>
+        <p class="intro">Choose an Apple Music chart and scan regions or cities for songs and artists in the shared public watchlist. Results include their rank and location. No sign-in required.</p>
         <div class="control-row">
           <div class="control-actions">
-            <p class="chart-label">Daily Top 100</p>
-            <button class="scan-button" id="scanButton" type="button">Scan all regions</button>
+            <label class="chart-label" for="chartSelect">Chart</label>
+            <select class="chart-select" id="chartSelect">
+              <option value="daily_top_100">Daily Top 100</option>
+              <option value="city_top_25">City Top 25</option>
+              <option value="top_songs">Top Songs</option>
+              <option value="top_albums">Top Albums</option>
+              <option value="top_playlists">Top Playlists</option>
+              <option value="top_music_videos">Top Music Videos</option>
+            </select>
+            <button class="scan-button" id="scanButton" type="button">Scan regions</button>
           </div>
-          <p class="scan-info" id="scanInfo">100 songs per region · Charts refresh on Apple Music&apos;s schedule</p>
+          <p class="scan-info" id="scanInfo">Scans each available region or city · Chart availability varies by location</p>
         </div>
         <section class="panel" aria-label="Live chart matches">
           <div class="status" id="scanStatus" role="status" aria-live="polite">Ready to scan the shared watchlist.</div>

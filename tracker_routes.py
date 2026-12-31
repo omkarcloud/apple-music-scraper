@@ -397,13 +397,75 @@ def public_tracker_item_history(raw_id):
         return _json_response({"error": "Shared history is temporarily unavailable."}, 503)
 
 
-def _scan_shared_batch(tracked_items, offset, limit):
-    chart_regions = charts._top_100_entries()
-    eligible_regions = _eligible_chart_regions(chart_regions)
-    if offset > len(eligible_regions):
+CHART_MODES = {
+    DAILY_TOP_100: ("Daily Top 100", "daily"),
+    "city_top_25": ("City Top 25", "city"),
+    "top_songs": ("Top Songs", "songs"),
+    "top_albums": ("Top Albums", "albums"),
+    "top_playlists": ("Top Playlists", "playlists"),
+    "top_music_videos": ("Top Music Videos", "music-videos"),
+}
+
+
+def _chart_scan_regions(chart_mode):
+    if chart_mode == DAILY_TOP_100:
+        return _eligible_chart_regions(charts._top_100_entries())
+    if chart_mode == "city_top_25":
+        return [(city, "city", obj) for city, obj in charts._city_entries()]
+    names_by_code = {}
+    for name, storefront in charts._country_codes().items():
+        if isinstance(storefront, str) and re.fullmatch(r"[a-z]{2}", storefront):
+            if storefront not in names_by_code or len(name) > len(names_by_code[storefront]):
+                names_by_code[storefront] = name
+    return [(name.title(), code, {}) for code, name in names_by_code.items()]
+
+
+def _fetch_shared_chart(region, chart_mode):
+    region_name, country_code, chart_ref = region
+    if chart_mode == DAILY_TOP_100:
+        return _fetch_region_chart(region)
+    elif chart_mode == "city_top_25":
+        result = charts.city_top_25(region_name)
+        items = result.get("songs") or []
+    else:
+        fetchers = {
+            "top_songs": charts.top_songs,
+            "top_albums": charts.top_albums,
+            "top_playlists": charts.top_playlists,
+            "top_music_videos": charts.top_music_videos,
+        }
+        result = fetchers[chart_mode](country=country_code)
+        field = {"top_songs": "songs", "top_albums": "albums", "top_playlists": "playlists", "top_music_videos": "music_videos"}[chart_mode]
+        items = result.get(field) or []
+    return region_name, country_code, items
+
+
+def _matched_chart_items(chart_mode, item, songs_by_id, songs_by_name, artists_by_name):
+    if chart_mode in (DAILY_TOP_100, "city_top_25", "top_songs", "top_music_videos"):
+        return _tracked_matches_for_song(item, songs_by_id, songs_by_name, artists_by_name)
+
+    artist_keys = {_chart_match_key(item.get("artist_name"))}
+    artist_keys.update(_chart_match_key(name) for name in (item.get("artist_names") or "").split(","))
+    matched = []
+    for key in artist_keys - {""}:
+        matched.extend(artists_by_name.get(key, []))
+    for tracked in songs_by_id.values():
+        for song in tracked:
+            if _chart_match_key(song.get("artist_name")) not in artist_keys:
+                continue
+            if chart_mode == "top_playlists":
+                matched.append(song)
+            elif chart_mode == "top_albums" and _chart_match_key((song.get("latest") or {}).get("album_name")) == _chart_match_key(item.get("name")):
+                matched.append(song)
+    return list({tracked["id"]: tracked for tracked in matched}.values())
+
+
+def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
+    regions = _chart_scan_regions(chart_mode)
+    if offset > len(regions):
         return None, _json_response({"error": "The requested chart batch is out of range."}, 400)
 
-    batch = eligible_regions[offset:offset + limit]
+    batch = regions[offset:offset + limit]
     songs_by_id = {}
     songs_by_name = {}
     artists_by_name = {}
@@ -418,28 +480,28 @@ def _scan_shared_batch(tracked_items, offset, limit):
     failed_regions = []
     if batch:
         with ThreadPoolExecutor(max_workers=min(5, len(batch))) as executor:
-            futures = {executor.submit(_fetch_region_chart, region): region for region in batch}
+            futures = {executor.submit(_fetch_shared_chart, region, chart_mode): region for region in batch}
             for future in as_completed(futures):
                 fallback_region, fallback_code, _ = futures[future]
                 try:
-                    region_name, country_code, chart_songs = future.result()
+                    region_name, country_code, chart_items = future.result()
                 except Exception:
-                    logger.exception("Could not load Daily Top 100 for %s", fallback_region)
+                    logger.exception("Could not load %s chart for %s", CHART_MODES[chart_mode][0], fallback_region)
                     failed_regions.append({"region": fallback_region, "country_code": fallback_code})
                     continue
-                for song in chart_songs:
-                    matched_items = _tracked_matches_for_song(song, songs_by_id, songs_by_name, artists_by_name)
+                for chart_item in chart_items:
+                    matched_items = _matched_chart_items(chart_mode, chart_item, songs_by_id, songs_by_name, artists_by_name)
                     if matched_items:
                         matches.append({
                             "region": region_name,
-                            "country_code": country_code.upper() if country_code != "global" else "global",
-                            "rank": song.get("rank"),
+                            "country_code": country_code.upper() if country_code not in ("global", "city") else country_code,
+                            "rank": chart_item.get("rank"),
                             "song": {
-                                "id": str(song.get("id") or ""),
-                                "name": song.get("name"),
-                                "artist_name": song.get("artist_name"),
-                                "artwork_url": ((song.get("artwork") or {}).get("link")),
-                                "link": song.get("link"),
+                                "id": str(chart_item.get("id") or ""),
+                                "name": chart_item.get("name"),
+                                "artist_name": chart_item.get("artist_name") or chart_item.get("artist_names") or chart_item.get("curator_name"),
+                                "artwork_url": ((chart_item.get("artwork") or {}).get("link")),
+                                "link": chart_item.get("link"),
                             },
                             "matched_items": matched_items,
                         })
@@ -448,12 +510,13 @@ def _scan_shared_batch(tracked_items, offset, limit):
     next_offset = offset + len(batch)
     return {
         "matches": matches,
-        "chart_mode": DAILY_TOP_100,
-        "total_regions": len(eligible_regions),
+        "chart_mode": chart_mode,
+        "chart_name": CHART_MODES[chart_mode][0],
+        "total_regions": len(regions),
         "scanned_regions": len(batch) - len(failed_regions),
         "failed_regions": failed_regions,
         "next_offset": next_offset,
-        "has_more": next_offset < len(eligible_regions),
+        "has_more": next_offset < len(regions),
         "scanned_at": datetime.now(timezone.utc).isoformat(),
         "tracked_count": len(tracked_items),
     }, None
@@ -461,9 +524,9 @@ def _scan_shared_batch(tracked_items, offset, limit):
 
 @route("/tracker/public/live-filter", method="GET")
 def public_tracker_live_filter():
-    chart_mode = request.query.getunicode("chart_mode")
-    if chart_mode not in (None, DAILY_TOP_100):
-        return _json_response({"error": "Only the Daily Top 100 chart is available."}, 400)
+    chart_mode = request.query.getunicode("chart_mode") or DAILY_TOP_100
+    if chart_mode not in CHART_MODES:
+        return _json_response({"error": "Choose a supported Apple Music chart."}, 400)
     raw_offset = request.query.getunicode("offset") or "0"
     raw_limit = request.query.getunicode("limit") or "10"
     if not raw_offset.isdigit() or not raw_limit.isdigit():
@@ -474,7 +537,7 @@ def public_tracker_live_filter():
         return _json_response({"error": "Chart batch values are out of range."}, 400)
     try:
         tracked_items = tracker_store.list_shared_items()
-        result, error = _scan_shared_batch(tracked_items, offset, limit)
+        result, error = _scan_shared_batch(tracked_items, offset, limit, chart_mode)
     except Exception:
         logger.exception("Could not prepare shared live chart scan")
         return _json_response({"error": "The shared chart scan is temporarily unavailable."}, 503)
