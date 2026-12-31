@@ -52,23 +52,35 @@
       .summary-copy { display: grid; gap: 4px; }
       .summary-copy strong { font-size: 14px; }
       .summary-copy span, .summary time { color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .filters { display: flex; gap: 7px; padding: 12px 18px; border-bottom: 1px solid var(--line); }
-      .filter-button { min-height: 32px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--muted); font-size: 11px; }
-      .filter-button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); }
-      .match-list { display: grid; }
-      .match-card { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--line); }
-      .match-card:last-child { border-bottom: 0; }
-      .artwork { width: 52px; height: 52px; border-radius: 7px; object-fit: cover; background: var(--page); }
-      .match-copy { min-width: 0; display: grid; gap: 4px; }
-      .song-title { overflow: hidden; font-size: 14px; font-weight: 630; text-overflow: ellipsis; white-space: nowrap; }
-      .song-artist, .tracked-as { overflow: hidden; color: var(--muted); font-size: 12px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
-      .tracked-as { font-size: 11px; }
-      .region-badge { display: grid; justify-items: end; gap: 5px; white-space: nowrap; }
-      .rank { font-size: 14px; font-weight: 680; }
-      .region { color: var(--muted); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .chart-link { color: inherit; text-decoration: none; }
-      .chart-link:hover .song-title { color: var(--accent); }
+      .filters { display: flex; gap: 4px; width: fit-content; margin: 16px 18px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+      .filter-button { min-height: 34px; padding: 0 15px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 620; }
+      .filter-button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 4px #0005; }
+      .match-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 18px 18px; }
+      .group-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
+      .group-head { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+      .group-identity { display: flex; min-width: 0; align-items: center; gap: 12px; }
+      .artwork { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 7px; object-fit: cover; background: var(--panel); }
+      .group-copy { min-width: 0; display: grid; gap: 4px; }
+      .group-title { overflow: hidden; font-size: 14px; font-weight: 640; text-overflow: ellipsis; white-space: nowrap; }
+      .group-subtitle { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .count-badge { flex: 0 0 auto; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+      .group-labels, .group-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 8px; }
+      .group-labels { padding: 9px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+      .group-row { min-height: 46px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
+      .group-row:last-child { border-bottom: 0; }
+      .group-row .artwork { width: 34px; height: 34px; }
+      .row-song { display: flex; min-width: 0; align-items: center; gap: 10px; }
+      .row-copy { display: grid; min-width: 0; gap: 3px; }
+      .row-title { overflow: hidden; font-weight: 610; text-overflow: ellipsis; white-space: nowrap; }
+      .row-artist { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .rank { color: var(--ink); font-size: 12px; font-weight: 680; }
+      .region { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+      .group-title, .row-title { color: inherit; text-decoration: none; }
+      .group-title:hover, .row-title:hover { color: var(--accent); }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      @media (max-width: 760px) {
+        .match-list { grid-template-columns: minmax(0, 1fr); }
+      }
       @media (max-width: 640px) {
         .shell { width: min(100% - 28px, 560px); }
         .topbar { min-height: 66px; }
@@ -78,10 +90,12 @@
         .scan-info { text-align: left; }
         .summary { align-items: flex-start; flex-direction: column; }
         .summary time { white-space: normal; }
-        .match-card { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 10px; padding: 12px; }
-        .artwork { width: 44px; height: 44px; }
-        .song-title { font-size: 13px; }
-        .region { white-space: normal; text-align: right; }
+        .match-list { padding: 0 12px 12px; }
+        .filters { margin: 14px 12px; }
+        .group-head { padding: 12px; }
+        .group-labels, .group-row { padding-right: 12px; padding-left: 12px; }
+        .artwork { width: 40px; height: 40px; }
+        .group-title { font-size: 13px; }
       }
       @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; } }
     </style>
@@ -116,10 +130,9 @@
               </div>
               <time id="scanTime"></time>
             </div>
-            <div class="filters" role="group" aria-label="Filter chart matches">
-              <button class="filter-button" type="button" data-filter="all" aria-pressed="true">All matches</button>
-              <button class="filter-button" type="button" data-filter="song" aria-pressed="false">Songs</button>
-              <button class="filter-button" type="button" data-filter="artist" aria-pressed="false">Artists</button>
+            <div class="filters" role="group" aria-label="Group chart matches by">
+              <button class="filter-button" type="button" data-view="song" aria-pressed="true">Song</button>
+              <button class="filter-button" type="button" data-view="region" aria-pressed="false">Region</button>
             </div>
             <div class="match-list" id="matchList" aria-live="polite"></div>
           </div>
