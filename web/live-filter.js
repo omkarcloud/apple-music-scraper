@@ -1,6 +1,14 @@
 let chartMatches = [];
 let activeView = "song";
-const CHART_LABEL = "Daily Top 100";
+let activeChartLabel = "Daily Top 100";
+const CHART_LABELS = {
+  daily_top_100: "Daily Top 100",
+  city_top_25: "City Top 25",
+  top_songs: "Top Songs",
+  top_albums: "Top Albums",
+  top_playlists: "Top Playlists",
+  top_music_videos: "Top Music Videos",
+};
 const BATCH_SIZE = 10;
 const $ = (selector) => document.querySelector(selector);
 
@@ -155,7 +163,7 @@ function renderRegionView(list) {
   for (const group of groupByRegion(chartMatches)) {
     const songs = group.songs.sort((a, b) => (a.rank || 999) - (b.rank || 999));
     const rows = songs.map((match) => makeRow(match.song, match.rank, true));
-    list.append(makeGroupCard(group.name, group.code === "global" ? "GLOBAL CHART" : "DAILY TOP 100", `${songs.length} ${songs.length === 1 ? "song" : "songs"}`, rows));
+    list.append(makeGroupCard(group.name, group.code === "global" ? "GLOBAL CHART" : activeChartLabel.toUpperCase(), `${songs.length} ${songs.length === 1 ? "match" : "matches"}`, rows));
   }
 }
 
@@ -173,8 +181,8 @@ function renderMatches() {
   else renderRegionView(list);
 }
 
-async function fetchScanBatch(offset) {
-  const params = new URLSearchParams({ offset: String(offset), limit: String(BATCH_SIZE) });
+async function fetchScanBatch(offset, chartMode) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(BATCH_SIZE), chart_mode: chartMode });
   const response = await fetch(`/tracker/public/live-filter?${params}`, {
     headers: { Accept: "application/json" },
   });
@@ -187,10 +195,15 @@ async function fetchScanBatch(offset) {
 
 async function runScan() {
   const button = $("#scanButton");
+  const chartSelect = $("#chartSelect");
+  const chartMode = chartSelect.value;
+  const chartLabel = CHART_LABELS[chartMode];
+  activeChartLabel = chartLabel;
   button.disabled = true;
+  chartSelect.disabled = true;
   $("#results").hidden = true;
   chartMatches = [];
-  showLoading(`Starting a ${CHART_LABEL} scan…`);
+  showLoading(`Starting a ${chartLabel} scan…`);
   try {
     let offset = 0;
     let totalRegions = 0;
@@ -198,7 +211,7 @@ async function runScan() {
     let unavailableRegions = 0;
     let scannedAt = new Date().toISOString();
     do {
-      const body = await fetchScanBatch(offset);
+      const body = await fetchScanBatch(offset, chartMode);
       totalRegions = body.total_regions || 0;
       scannedRegions += body.scanned_regions || 0;
       unavailableRegions += (body.failed_regions || []).length;
@@ -210,8 +223,9 @@ async function runScan() {
     } while (true);
 
     chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || 999) - (right.rank || 999));
-    $("#summaryTitle").textContent = `${chartMatches.length} ${CHART_LABEL} ${chartMatches.length === 1 ? "match" : "matches"}`;
-    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} regions scanned${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
+    $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "match" : "matches"}`;
+    const locationLabel = chartMode === "city_top_25" ? "cities" : "regions";
+    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
     $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scannedAt))}`;
     $("#results").hidden = false;
     renderMatches();
@@ -220,9 +234,13 @@ async function runScan() {
     setStatus(error.message || "The regional chart scan failed. Please try again.", "error");
   } finally {
     button.disabled = false;
+    chartSelect.disabled = false;
   }
 }
 
+$("#chartSelect").addEventListener("change", (event) => {
+  $("#scanButton").textContent = event.target.value === "city_top_25" ? "Scan cities" : "Scan regions";
+});
 $("#scanButton").addEventListener("click", runScan);
 document.querySelectorAll(".filter-button").forEach((button) => {
   button.addEventListener("click", () => {

@@ -121,3 +121,36 @@ def test_shared_live_filter_batch_returns_matched_items_as_a_list(monkeypatch):
     assert result["matches"][0]["matched_items"] == [item]
     assert result["chart_mode"] == tracker_routes.DAILY_TOP_100
     assert result["total_regions"] == 2
+
+
+def test_chart_mode_uses_catalog_top_chart_and_matches_tracked_artist(monkeypatch):
+    artist = {"id": "saved-artist", "kind": "artist", "name": "Example Artist"}
+    album = {
+        "id": "album-id",
+        "name": "Example Album",
+        "artist_name": "Example Artist",
+        "rank": 4,
+    }
+    monkeypatch.setattr(tracker_routes.charts, "top_albums", lambda country: {"albums": [album]})
+
+    region, code, items = tracker_routes._fetch_shared_chart(
+        ("United States", "us", {}), "top_albums"
+    )
+    matches = tracker_routes._matched_chart_items(
+        "top_albums", items[0], {}, {}, {"example artist": [artist]}
+    )
+
+    assert (region, code, items) == ("United States", "us", [album])
+    assert matches == [artist]
+
+
+def test_city_top_25_scan_uses_city_chart_list(monkeypatch):
+    cities = [("New York City", {"id": "new-york"}), ("Tokyo", {"id": "tokyo"})]
+    monkeypatch.setattr(tracker_routes.charts, "_city_entries", lambda: cities)
+
+    regions = tracker_routes._chart_scan_regions("city_top_25")
+
+    assert [(region, code) for region, code, _ in regions] == [
+        ("New York City", "city"),
+        ("Tokyo", "city"),
+    ]
