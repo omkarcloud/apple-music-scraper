@@ -95,10 +95,71 @@ def test_shared_live_filter_batch_returns_matched_items_as_a_list(monkeypatch):
     monkeypatch.setattr(
         tracker_routes,
         "_fetch_region_chart",
-        lambda _: ("United States", "us", [{"id": "song-id", "name": "Example Song", "artist_name": "Example Artist", "rank": 1}]),
+        lambda _, chart_mode=tracker_routes.DAILY_TOP_100: ("United States", "us", [{"id": "song-id", "name": "Example Song", "artist_name": "Example Artist", "rank": 1}]),
     )
 
     result, error = tracker_routes._scan_shared_batch([item], 0, 10)
 
     assert error is None
     assert result["matches"][0]["matched_items"] == [item]
+    assert result["chart_mode"] == tracker_routes.DAILY_TOP_100
+
+
+def test_realtime_top_200_fetches_top_songs_across_storefront(monkeypatch):
+    calls = []
+    expected_songs = [{"id": f"song-{rank}", "rank": rank} for rank in range(1, 201)]
+
+    def fake_top_songs(**kwargs):
+        calls.append(kwargs)
+        return {"songs": expected_songs}
+
+    monkeypatch.setattr(tracker_routes.charts, "top_songs", fake_top_songs)
+    region = ("United States", "us", {})
+
+    result = tracker_routes._fetch_region_chart(region, tracker_routes.REAL_TIME_TOP_200)
+
+    assert result == ("United States", "us", expected_songs)
+    assert calls == [{"country": "us", "page": 1, "limit": 200}]
+
+
+def test_realtime_top_200_excludes_global_chart(monkeypatch):
+    regions = [("Global", "global", {}), ("United States", "us", {}), ("Unknown", None, {})]
+    monkeypatch.setattr(tracker_routes.charts, "_top_100_entries", lambda: regions)
+
+    eligible = tracker_routes._eligible_chart_regions(tracker_routes.REAL_TIME_TOP_200, regions)
+
+    assert eligible == [("United States", "us", {})]
+
+
+def test_shared_live_filter_batch_uses_selected_top_200_regions(monkeypatch):
+    item = {
+        "id": "shared-song",
+        "kind": "song",
+        "catalog_id": "song-id",
+        "name": "Example Song",
+        "artist_name": "Example Artist",
+    }
+    regions = [("Global", "global", {}), ("United States", "us", {})]
+    calls = []
+    monkeypatch.setattr(tracker_routes.charts, "_top_100_entries", lambda: regions)
+
+    def fetch(region, chart_mode):
+        calls.append((region[1], chart_mode))
+        return region[0], region[1], [{
+            "id": "song-id",
+            "name": "Example Song",
+            "artist_name": "Example Artist",
+            "rank": 150,
+        }]
+
+    monkeypatch.setattr(tracker_routes, "_fetch_region_chart", fetch)
+
+    result, error = tracker_routes._scan_shared_batch(
+        [item], 0, 10, tracker_routes.REAL_TIME_TOP_200
+    )
+
+    assert error is None
+    assert calls == [("us", tracker_routes.REAL_TIME_TOP_200)]
+    assert result["chart_mode"] == tracker_routes.REAL_TIME_TOP_200
+    assert result["total_regions"] == 1
+    assert result["matches"][0]["rank"] == 150
