@@ -82,7 +82,7 @@ def test_chart_artist_id_matches_localized_artist_name(monkeypatch):
     )
 
     assert (region, code) == ("South Korea", "kr")
-    assert chart_limits == [100]
+    assert chart_limits == [200]
     assert items[0]["artist_ids"] == ["1734551937"]
     assert matches == [artist]
     assert tracker_routes._chart_match_key("아일릿") == "아일릿"
