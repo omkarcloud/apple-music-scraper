@@ -436,7 +436,7 @@ def _fetch_shared_chart(region, chart_mode, include_artist_ids=False):
             "top_playlists": charts.top_playlists,
             "top_music_videos": charts.top_music_videos,
         }
-        result = fetchers[chart_mode](country=country_code)
+        result = fetchers[chart_mode](country=country_code, limit=100)
         field = {"top_songs": "songs", "top_albums": "albums", "top_playlists": "playlists", "top_music_videos": "music_videos"}[chart_mode]
         items = result.get(field) or []
 

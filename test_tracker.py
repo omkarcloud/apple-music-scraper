@@ -57,7 +57,12 @@ def test_live_filter_matches_songs_across_storefront_ids_and_tracked_artists():
 def test_chart_artist_id_matches_localized_artist_name(monkeypatch):
     artist = {"id": "saved-artist", "kind": "artist", "catalog_id": "1734551937", "name": "ILLIT"}
     chart_song = {"id": "6818511627", "name": "체포하겠어", "artist_name": "아일릿", "rank": 2}
-    monkeypatch.setattr(tracker_routes.charts, "top_songs", lambda country: {"songs": [chart_song]})
+    chart_limits = []
+    monkeypatch.setattr(
+        tracker_routes.charts,
+        "top_songs",
+        lambda country, limit: chart_limits.append(limit) or {"songs": [chart_song]},
+    )
     monkeypatch.setattr(
         tracker_routes,
         "api_get",
@@ -77,6 +82,7 @@ def test_chart_artist_id_matches_localized_artist_name(monkeypatch):
     )
 
     assert (region, code) == ("South Korea", "kr")
+    assert chart_limits == [100]
     assert items[0]["artist_ids"] == ["1734551937"]
     assert matches == [artist]
     assert tracker_routes._chart_match_key("아일릿") == "아일릿"
@@ -163,7 +169,12 @@ def test_chart_mode_uses_catalog_top_chart_and_matches_tracked_artist(monkeypatc
         "artist_name": "Example Artist",
         "rank": 4,
     }
-    monkeypatch.setattr(tracker_routes.charts, "top_albums", lambda country: {"albums": [album]})
+    chart_limits = []
+    monkeypatch.setattr(
+        tracker_routes.charts,
+        "top_albums",
+        lambda country, limit: chart_limits.append(limit) or {"albums": [album]},
+    )
 
     region, code, items = tracker_routes._fetch_shared_chart(
         ("United States", "us", {}), "top_albums"
@@ -173,6 +184,7 @@ def test_chart_mode_uses_catalog_top_chart_and_matches_tracked_artist(monkeypatc
     )
 
     assert (region, code, items) == ("United States", "us", [album])
+    assert chart_limits == [100]
     assert matches == [artist]
 
 
