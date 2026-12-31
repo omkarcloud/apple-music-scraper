@@ -5,6 +5,13 @@
 
 Then:  curl "http://localhost:8000/songs/details?song=1649434293"
 """
+import os
+
+from dotenv import load_dotenv
+
+ROOT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(ROOT_DIR, ".env.development.local"), override=False)
+
 import bottle
 from cheroot import wsgi
 

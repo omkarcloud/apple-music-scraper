@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0c0e" />
+    <meta name="description" content="Find your tracked songs and artists in Apple Music charts around the world." />
+    <title>Live Filter · Apple Music Scraper</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #0c0c0e;
+        --panel: #151518;
+        --line: #33333a;
+        --ink: #f5f5f7;
+        --muted: color-mix(in srgb, var(--ink) 62%, var(--page));
+        --accent: #fa243c;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--page);
+        color: var(--ink);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--page); color: var(--ink); }
+      button { font: inherit; cursor: pointer; }
+      a { color: inherit; }
+      .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+      .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-size: 14px; font-weight: 680; letter-spacing: -.02em; }
+      .brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: var(--accent); color: var(--ink); font-size: 16px; }
+      .toplinks { display: flex; align-items: center; gap: 20px; color: var(--muted); font-size: 13px; }
+      .toplinks a { text-decoration: none; }
+      .toplinks a:hover, .toplinks .active { color: var(--ink); }
+      main { padding: 68px 0 88px; }
+      .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 18px; color: var(--accent); font: 650 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .11em; text-transform: uppercase; }
+      .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--accent); }
+      h1 { margin: 0; font-size: clamp(42px, 7vw, 72px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
+      .intro { max-width: 660px; margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+      .control-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 18px; }
+      .control-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .chart-label { margin: 0; color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
+      .chart-select { min-height: 46px; max-width: 100%; padding: 0 36px 0 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 600; }
+      .scan-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 680; }
+      .scan-button:hover { filter: brightness(1.08); }
+      .scan-button:disabled { cursor: wait; opacity: .7; }
+      .scan-info { margin: 0; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+      .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .status { min-height: 74px; display: flex; align-items: center; gap: 12px; padding: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .status[hidden], .results[hidden] { display: none; }
+      .status[data-kind="error"] { color: var(--accent); }
+      .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+      .summary-copy { display: grid; gap: 4px; }
+      .summary-copy strong { font-size: 14px; }
+      .summary-copy span, .summary time { color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .filters { display: flex; gap: 4px; width: fit-content; margin: 16px 18px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--page); }
+      .filter-button { min-height: 34px; padding: 0 15px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 620; }
+      .filter-button[aria-pressed="true"] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 4px #0005; }
+      .match-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 0 18px 18px; }
+      .group-card { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--page); }
+      .group-head { display: flex; min-height: 72px; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 15px; border-bottom: 1px solid var(--line); }
+      .group-identity { display: flex; min-width: 0; align-items: center; gap: 12px; }
+      .artwork { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 7px; object-fit: cover; background: var(--panel); }
+      .group-copy { min-width: 0; display: grid; gap: 4px; }
+      .group-title { overflow: hidden; font-size: 14px; font-weight: 640; text-overflow: ellipsis; white-space: nowrap; }
+      .group-subtitle { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .count-badge { flex: 0 0 auto; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+      .group-labels, .group-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 8px; }
+      .group-labels { padding: 9px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+      .group-row { min-height: 46px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
+      .group-row:last-child { border-bottom: 0; }
+      .group-row .artwork { width: 34px; height: 34px; }
+      .row-song { display: flex; min-width: 0; align-items: center; gap: 10px; }
+      .row-copy { display: grid; min-width: 0; gap: 3px; }
+      .row-title { overflow: hidden; font-weight: 610; text-overflow: ellipsis; white-space: nowrap; }
+      .row-artist { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+      .rank { color: var(--ink); font-size: 12px; font-weight: 680; }
+      .region { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+      .group-title, .row-title { color: inherit; text-decoration: none; }
+      .group-title:hover, .row-title:hover { color: var(--accent); }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      @media (max-width: 760px) {
+        .match-list { grid-template-columns: minmax(0, 1fr); }
+      }
+      @media (max-width: 640px) {
+        .shell { width: min(100% - 28px, 560px); }
+        .topbar { min-height: 66px; }
+        .toplinks { gap: 14px; }
+        main { padding-top: 52px; }
+        .control-row { align-items: flex-start; flex-direction: column; }
+        .control-actions { align-items: flex-start; flex-direction: column; }
+        .scan-info { text-align: left; }
+        .summary { align-items: flex-start; flex-direction: column; }
+        .summary time { white-space: normal; }
+        .match-list { padding: 0 12px 12px; }
+        .filters { margin: 14px 12px; }
+        .group-head { padding: 12px; }
+        .group-labels, .group-row { padding-right: 12px; padding-left: 12px; }
+        .artwork { width: 40px; height: 40px; }
+        .group-title { font-size: 13px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Apple Music Scraper home">
+          <span class="brand-mark" aria-hidden="true">♪</span>
+          <span>Apple Music Scraper</span>
+        </a>
+        <nav class="toplinks" aria-label="Main navigation">
+          <a href="/">Tracker</a>
+          <a class="active" href="/live-filter" aria-current="page">Live Filter</a>
+        </nav>
+      </header>
+      <main>
+        <p class="eyebrow">Worldwide chart scan</p>
+        <h1>Where are your picks charting?</h1>
+        <p class="intro">Choose an Apple Music chart and scan regions or cities for songs and artists in the shared public watchlist. Results include their rank and location. No sign-in required.</p>
+        <div class="control-row">
+          <div class="control-actions">
+            <label class="chart-label" for="chartSelect">Chart</label>
+            <select class="chart-select" id="chartSelect">
+              <option value="daily_top_100">Daily Top 100</option>
+              <option value="city_top_25">City Top 25</option>
+              <option value="top_songs">Top Songs</option>
+              <option value="top_albums">Top Albums</option>
+              <option value="top_playlists">Top Playlists</option>
+              <option value="top_music_videos">Top Music Videos</option>
+            </select>
+            <button class="scan-button" id="scanButton" type="button">Scan regions</button>
+          </div>
+          <p class="scan-info" id="scanInfo">Scans each available region or city · Chart availability varies by location</p>
+        </div>
+        <section class="panel" aria-label="Live chart matches">
+          <div class="status" id="scanStatus" role="status" aria-live="polite">Ready to scan the shared watchlist.</div>
+          <div class="results" id="results" hidden>
+            <div class="summary">
+              <div class="summary-copy">
+                <strong id="summaryTitle">Matches</strong>
+                <span id="summaryDetail"></span>
+              </div>
+              <time id="scanTime"></time>
+            </div>
+            <div class="filters" role="group" aria-label="Group chart matches by">
+              <button class="filter-button" type="button" data-view="song" aria-pressed="true">Song</button>
+              <button class="filter-button" type="button" data-view="region" aria-pressed="false">Region</button>
+            </div>
+            <div class="match-list" id="matchList" aria-live="polite"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="/live-filter.js"></script>
+  </body>
+</html>

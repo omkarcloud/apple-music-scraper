@@ -7,14 +7,16 @@ Params are validated by the marshmallow schemas in apple_music/schemas.py
 id, an ISRC or a music.apple.com link, `album` an id, a UPC or a link, and
 so on. Unknown params are rejected with a 400 so typos surface."""
 import json
+import os
 from urllib.parse import urlencode
 
-from bottle import request, response, route
+from bottle import request, response, route, static_file
 
 from apple_music import albums, artists, browse, catalog, charts, playlists, search, songs, videos
 from apple_music import schemas as S
 from schema_fields import load_query
 from scraper_errors import BadRequest, NotFound
+import tracker_routes  # noqa: F401 (mounts authenticated tracker endpoints)
 
 
 def json_response(data, status=200):
@@ -144,7 +146,26 @@ for _path, _schema, _fn, _paginated in ENDPOINTS:
     mount(_path, _schema, _fn, _paginated)
 
 
+@route("/tracker.js", method="GET")
+def tracker_script():
+    return static_file("tracker.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
+@route("/live-filter.js", method="GET")
+def live_filter_script():
+    return static_file("live-filter.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
+@route("/live-filter", method="GET")
+def live_filter_page():
+    return static_file("live-filter.html", root=os.path.join(os.path.dirname(__file__), "web"))
+
+
 @route("/", method="GET")
+def playground():
+    return static_file("playground.html", root=os.path.join(os.path.dirname(__file__), "web"))
+
+
 @route("/health", method="GET")
 def health():
     return json_response({"status": "ok", "endpoints": [e[0] for e in ENDPOINTS]})

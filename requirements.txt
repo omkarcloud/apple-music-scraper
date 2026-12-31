@@ -3,3 +3,6 @@ cheroot
 curl_cffi
 marshmallow
 pytest
+asyncpg
+PyJWT[crypto]
+python-dotenv
