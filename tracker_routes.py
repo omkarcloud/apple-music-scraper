@@ -11,6 +11,7 @@ from uuid import UUID
 from bottle import request, response, route
 
 from apple_music import artists, charts, songs
+from apple_music.fetch import api_get
 from scraper_errors import BadRequest, NotFound
 from tracker_auth import InvalidTrackerToken, TrackerAuthUnavailable, user_id_from_token
 import tracker_store
@@ -267,7 +268,8 @@ def tracker_remove_item(raw_id):
 def _chart_match_key(value):
     normalized = unicodedata.normalize("NFKD", value or "")
     normalized = "".join(character for character in normalized if not unicodedata.combining(character))
-    return re.sub(r"[^a-z0-9]+", " ", normalized.casefold()).strip()
+    normalized = unicodedata.normalize("NFC", normalized)
+    return " ".join("".join(character.casefold() if character.isalnum() else " " for character in normalized).split())
 
 
 DAILY_TOP_100 = "daily_top_100"
@@ -417,10 +419,10 @@ def _chart_scan_regions(chart_mode):
         if isinstance(storefront, str) and re.fullmatch(r"[a-z]{2}", storefront):
             if storefront not in names_by_code or len(name) > len(names_by_code[storefront]):
                 names_by_code[storefront] = name
-    return [(name.title(), code, {}) for code, name in names_by_code.items()]
+    return [("South Korea" if code == "kr" else name.title(), code, {}) for code, name in names_by_code.items()]
 
 
-def _fetch_shared_chart(region, chart_mode):
+def _fetch_shared_chart(region, chart_mode, include_artist_ids=False):
     region_name, country_code, chart_ref = region
     if chart_mode == DAILY_TOP_100:
         return _fetch_region_chart(region)
@@ -437,12 +439,32 @@ def _fetch_shared_chart(region, chart_mode):
         result = fetchers[chart_mode](country=country_code)
         field = {"top_songs": "songs", "top_albums": "albums", "top_playlists": "playlists", "top_music_videos": "music_videos"}[chart_mode]
         items = result.get(field) or []
+
+    if include_artist_ids and chart_mode in ("top_songs", "top_music_videos") and items:
+        resource_type = "songs" if chart_mode == "top_songs" else "music-videos"
+        item_ids = list(dict.fromkeys(str(item.get("id")) for item in items if item.get("id")))
+        if item_ids:
+            try:
+                body = api_get(f"/v1/catalog/{country_code}/{resource_type}", {"ids": ",".join(item_ids)})
+                artist_ids_by_item = {
+                    str(resource.get("id")): [str(artist.get("id")) for artist in
+                        (((resource.get("relationships") or {}).get("artists") or {}).get("data") or [])
+                        if artist.get("id")]
+                    for resource in body.get("data") or []
+                }
+                for item in items:
+                    item["artist_ids"] = artist_ids_by_item.get(str(item.get("id")), [])
+            except Exception:
+                logger.exception("Could not resolve artist IDs for %s chart in %s", chart_mode, country_code)
     return region_name, country_code, items
 
 
-def _matched_chart_items(chart_mode, item, songs_by_id, songs_by_name, artists_by_name):
+def _matched_chart_items(chart_mode, item, songs_by_id, songs_by_name, artists_by_name, artists_by_id=None):
     if chart_mode in (DAILY_TOP_100, "city_top_25", "top_songs", "top_music_videos"):
-        return _tracked_matches_for_song(item, songs_by_id, songs_by_name, artists_by_name)
+        matched = _tracked_matches_for_song(item, songs_by_id, songs_by_name, artists_by_name)
+        for artist_id in item.get("artist_ids") or []:
+            matched.extend((artists_by_id or {}).get(str(artist_id), []))
+        return list({tracked["id"]: tracked for tracked in matched}.values())
 
     artist_keys = {_chart_match_key(item.get("artist_name"))}
     artist_keys.update(_chart_match_key(name) for name in (item.get("artist_names") or "").split(","))
@@ -469,18 +491,21 @@ def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
     songs_by_id = {}
     songs_by_name = {}
     artists_by_name = {}
+    artists_by_id = {}
     for item in tracked_items:
         if item["kind"] == "song":
             songs_by_id.setdefault(item["catalog_id"], []).append(item)
             songs_by_name.setdefault((_chart_match_key(item["name"]), _chart_match_key(item.get("artist_name"))), []).append(item)
         elif item["kind"] == "artist":
             artists_by_name.setdefault(_chart_match_key(item["name"]), []).append(item)
+            artists_by_id.setdefault(str(item["catalog_id"]), []).append(item)
 
     matches = []
     failed_regions = []
     if batch:
+        resolve_artist_ids = bool(artists_by_id) and chart_mode in ("top_songs", "top_music_videos")
         with ThreadPoolExecutor(max_workers=min(5, len(batch))) as executor:
-            futures = {executor.submit(_fetch_shared_chart, region, chart_mode): region for region in batch}
+            futures = {executor.submit(_fetch_shared_chart, region, chart_mode, resolve_artist_ids): region for region in batch}
             for future in as_completed(futures):
                 fallback_region, fallback_code, _ = futures[future]
                 try:
@@ -490,7 +515,9 @@ def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
                     failed_regions.append({"region": fallback_region, "country_code": fallback_code})
                     continue
                 for chart_item in chart_items:
-                    matched_items = _matched_chart_items(chart_mode, chart_item, songs_by_id, songs_by_name, artists_by_name)
+                    matched_items = _matched_chart_items(
+                        chart_mode, chart_item, songs_by_id, songs_by_name, artists_by_name, artists_by_id
+                    )
                     if matched_items:
                         matches.append({
                             "region": region_name,
