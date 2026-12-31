@@ -48,6 +48,7 @@
       .panel-kicker { color: var(--muted); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
       .request-form { display: flex; flex-direction: column; gap: 20px; padding: 20px 18px 18px; }
       .field { display: flex; flex-direction: column; gap: 8px; }
+      .field[hidden] { display: none; }
       .field-label { color: var(--muted); font-size: 12px; font-weight: 570; }
       input, select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; outline: none; background: var(--page); color: var(--ink); font-size: 13px; }
       input::placeholder { color: var(--muted); opacity: .8; }
@@ -219,7 +220,14 @@
                   <option value="/search/all" data-param="query" data-label="Search query" data-placeholder="Search the full catalog" data-locale="country">Search everything</option>
                   <option value="/search/auto-complete" data-param="query" data-label="Search query" data-placeholder="Start typing an artist or song" data-locale="country">Autocomplete</option>
                   <option value="/songs/details" data-param="song" data-label="Song ID, ISRC, or Apple Music link" data-placeholder="1649434293" data-locale="country">Song details</option>
-                  <option value="/charts/daily-top-100" data-param="region" data-label="Country or region code" data-placeholder="us">Daily Top 100</option>
+                  <option value="/charts/top-songs" data-param="country" data-label="Country / storefront code" data-placeholder="us" data-chart-genre="true">Top songs chart</option>
+                  <option value="/charts/top-albums" data-param="country" data-label="Country / storefront code" data-placeholder="us" data-chart-genre="true">Top albums chart</option>
+                  <option value="/charts/top-playlists" data-param="country" data-label="Country / storefront code" data-placeholder="us" data-chart-genre="true">Top playlists chart</option>
+                  <option value="/charts/top-music-videos" data-param="country" data-label="Country / storefront code" data-placeholder="us" data-chart-genre="true">Top music videos chart</option>
+                  <option value="/charts/daily-top-100" data-param="region" data-label="Country or region" data-placeholder="global or us">Daily Top 100</option>
+                  <option value="/charts/daily-top-100-list" data-param="lang" data-label="Language code (optional)" data-placeholder="en-US" data-optional="true">Daily Top 100 chart list</option>
+                  <option value="/charts/city-top-25" data-param="city" data-label="City name or chart ID" data-placeholder="Los Angeles">City Top 25</option>
+                  <option value="/charts/city-charts-list" data-param="lang" data-label="Language code (optional)" data-placeholder="en-US" data-optional="true">City chart list</option>
                   <option value="/browse/new-releases" data-param="country" data-label="Country code" data-placeholder="us">New releases</option>
                   <option value="/countries" data-param="lang" data-label="Language code" data-placeholder="en-US">Available countries</option>
                 </select>
@@ -238,6 +246,11 @@
                   <option value="au">Australia · au</option>
                   <option value="jp">Japan · jp</option>
                 </select>
+              </div>
+              <div class="field" id="genreField" hidden>
+                <label class="field-label" for="genre">Genre filter (optional)</label>
+                <input id="genre" name="genre" type="text" maxlength="100" placeholder="e.g. 21 or Pop" autocomplete="off" />
+                <p class="hint">Use an Apple Music genre ID or name. Leave blank for the overall chart.</p>
               </div>
               <div class="quick-picks" aria-label="Example searches">
                 <button class="quick-pick" type="button" data-query="Taylor Swift">Taylor Swift</button>
@@ -280,6 +293,8 @@
       const queryLabel = document.querySelector("#queryLabel");
       const queryHint = document.querySelector("#queryHint");
       const countryField = document.querySelector("#countryField");
+      const genreField = document.querySelector("#genreField");
+      const genreInput = document.querySelector("#genre");
       const responseBody = document.querySelector("#responseBody");
       const responseStatus = document.querySelector("#responseStatus");
       const requestUrl = document.querySelector("#requestUrl");
@@ -288,6 +303,7 @@
       const copyUrl = document.querySelector("#copyUrl");
       let latestResponse = "";
       let latestUrl = "";
+      let activeEndpoint = endpointSelect.value;
 
       function currentOption() {
         return endpointSelect.selectedOptions[0];
@@ -295,21 +311,33 @@
 
       function updateForm() {
         const option = currentOption();
+        if (option.value !== activeEndpoint) {
+          queryInput.value = "";
+          genreInput.value = "";
+          activeEndpoint = option.value;
+        }
         queryLabel.textContent = option.dataset.label;
         queryInput.placeholder = option.dataset.placeholder;
+        queryInput.required = option.dataset.optional !== "true";
         const hasCountry = option.dataset.locale === "country";
         countryField.hidden = !hasCountry;
+        genreField.hidden = option.dataset.chartGenre !== "true";
         const isLang = option.dataset.param === "lang";
         queryHint.textContent = isLang
-          ? "Use a language tag such as en-US."
+          ? "Use a language tag such as en-US, or leave blank for the default."
           : option.dataset.param === "song"
             ? "Paste a song ID, ISRC, or music.apple.com song link."
             : option.dataset.param === "region"
-              ? "Use a two-letter storefront code, for example us or gb."
-              : "The scraper sends this request to Apple Music and returns the response as JSON.";
+              ? "Use global or a two-letter country code, for example global, us, or gb."
+              : option.dataset.param === "country"
+                ? "Use any Apple Music storefront code, for example us, gb, or jp."
+                : option.dataset.param === "city"
+                  ? "Use a city name or a chart ID from the City chart list."
+                  : "The scraper sends this request to Apple Music and returns the response as JSON.";
       }
 
       endpointSelect.addEventListener("change", updateForm);
+      updateForm();
       document.querySelectorAll(".quick-pick").forEach((button) => {
         button.addEventListener("click", () => {
           endpointSelect.value = "/search/songs";
@@ -323,8 +351,10 @@
         event.preventDefault();
         const option = currentOption();
         const url = new URL(option.value, window.location.origin);
-        url.searchParams.set(option.dataset.param, queryInput.value.trim());
+        const value = queryInput.value.trim();
+        if (value) url.searchParams.set(option.dataset.param, value);
         if (option.dataset.locale === "country") url.searchParams.set("country", document.querySelector("#country").value);
+        if (option.dataset.chartGenre && genreInput.value.trim()) url.searchParams.set("genre", genreInput.value.trim());
         if (option.value.startsWith("/search/") && option.value !== "/search/auto-complete") url.searchParams.set("limit", option.value === "/search/all" ? "8" : "10");
 
         latestUrl = url.toString();
